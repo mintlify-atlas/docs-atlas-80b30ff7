@@ -1,0 +1,209 @@
+---
+title: "Hooks"
+description: "Use Nushell hooks to run code at shell lifecycle events: before each prompt, before command execution, on environment variable changes, and more."
+---
+
+Hooks let you attach Nushell code to shell lifecycle events. They are configured through the `$env.config.hooks` record. Each hook type accepts either a string (evaluated as a Nu expression), a closure, or a list of strings and closures that are all called in order.
+
+The `Hooks` struct is defined in `crates/nu-protocol/src/config/hooks.rs` and contains five hook types:
+
+```nu
+$env.config.hooks = {
+    pre_prompt:        []     # list of hooks
+    pre_execution:     []     # list of hooks
+    env_change:        {}     # record of env-var-name → list of hooks
+    display_output:    null   # single hook or null
+    command_not_found: null   # single hook or null
+}
+```
+
+## `pre_prompt`
+
+Runs just before Nushell draws the prompt. Use this for work that should happen each time the user is about to enter a new command — for example, updating a status indicator or refreshing a virtualenv.
+
+```nu
+$env.config.hooks.pre_prompt = [
+    {||
+        # Print current git branch above the prompt
+        if (which git | is-not-empty) {
+            try {
+                let branch = (git rev-parse --abbrev-ref HEAD | str trim)
+                print $"(ansi green)[$branch](ansi reset)"
+            }
+        }
+    }
+]
+```
+
+To append a hook without replacing existing ones:
+
+```nu
+$env.config.hooks.pre_prompt = (
+    $env.config.hooks.pre_prompt | append {||
+        # your additional hook here
+    }
+)
+```
+
+## `pre_execution`
+
+Runs immediately before each command line is executed. The hook receives no arguments. It can be used for audit logging, setting a timestamp, or modifying the environment before a command runs.
+
+```nu
+$env.config.hooks.pre_execution = [
+    {||
+        # Store the time a command started
+        $env.CMD_START_TIME = (date now)
+    }
+]
+```
+
+<Note>
+`pre_execution` runs before every command, including simple expressions like `1 + 1`. Keep hooks here lightweight to avoid slowing down the shell.
+</Note>
+
+## `env_change`
+
+Triggered when a specific environment variable changes value. The hook record maps variable names to lists of hooks. Each hook receives two arguments: the old value and the new value.
+
+```nu
+$env.config.hooks.env_change = {
+    PWD: [
+        {|before, after|
+            # Called every time the working directory changes
+            if ($after | path join ".nvmrc" | path exists) {
+                ^nvm use
+            }
+        }
+    ]
+}
+```
+
+A common pattern is to activate a Python virtualenv automatically when entering a directory that contains one:
+
+```nu
+$env.config.hooks.env_change = {
+    PWD: [
+        {|before, after|
+            let venv = ($after | path join ".venv" "bin" "activate.nu")
+            if ($venv | path exists) {
+                overlay use $venv
+            }
+        }
+    ]
+}
+```
+
+You can watch any environment variable — not just `PWD`:
+
+```nu
+$env.config.hooks.env_change = {
+    VIRTUAL_ENV: [
+        {|before, after|
+            if $after == null {
+                print "Left virtualenv"
+            } else {
+                print $"Entered virtualenv: ($after)"
+            }
+        }
+    ]
+}
+```
+
+## `display_output`
+
+Controls how pipeline output is rendered before it is printed. The default hook selects between expanded (`table -e`) and normal (`table`) rendering depending on the terminal width:
+
+```nu
+# Default value set in hooks.rs
+$env.config.hooks.display_output = "if (term size).columns >= 100 { table -e } else { table }"
+```
+
+You can replace this with a closure that receives the pipeline value and returns the rendered string:
+
+```nu
+$env.config.hooks.display_output = {|x|
+    $x | table --expand
+}
+```
+
+Set to `null` to disable the hook and use Nushell's built-in output rendering:
+
+```nu
+$env.config.hooks.display_output = null
+```
+
+## `command_not_found`
+
+Called when Nushell cannot find a command. The hook receives the command name as a string and should return a string suggestion, or `null` if it has no suggestion.
+
+The default value is `null` (no handler). A typical use is to integrate with a package manager that can suggest which package provides the missing command:
+
+```nu
+$env.config.hooks.command_not_found = {|cmd|
+    # Try to find the command with pkgfile (Arch Linux)
+    if (which pkgfile | is-not-empty) {
+        let result = (do -i { pkgfile --search $cmd } | str trim)
+        if ($result | is-not-empty) {
+            $"Command '($cmd)' not found. Try installing one of:\n($result)"
+        }
+    }
+}
+```
+
+On systems with `nix-locate` (NixOS):
+
+```nu
+$env.config.hooks.command_not_found = {|cmd|
+    let result = (do -i { nix-locate --top-level --whole-name $"bin/($cmd)" } | str trim)
+    if ($result | is-not-empty) {
+        $"Command '($cmd)' may be available in:\n($result)"
+    }
+}
+```
+
+## Hook values
+
+Each hook entry can be:
+
+- A **string** — evaluated as a Nu expression each time the hook fires.
+- A **closure** `{|| ... }` — called directly.
+- A **list** of strings and closures — each item is called in order.
+
+```nu
+# String hook
+$env.config.hooks.pre_prompt = ["print 'ready'"]
+
+# Closure hook
+$env.config.hooks.pre_prompt = [{|| print "ready" }]
+
+# Mixed list
+$env.config.hooks.pre_prompt = [
+    "print 'hook 1'"
+    {|| print "hook 2" }
+]
+```
+
+## Combining hooks in `config.nu`
+
+A typical `config.nu` sets all hooks together in a single record assignment:
+
+```nu
+$env.config.hooks = {
+    pre_prompt: [
+        {||
+            # Refresh prompt context
+        }
+    ]
+    pre_execution: []
+    env_change: {
+        PWD: [
+            {|before, after|
+                # React to directory changes
+            }
+        ]
+    }
+    display_output: "if (term size).columns >= 100 { table -e } else { table }"
+    command_not_found: null
+}
+```

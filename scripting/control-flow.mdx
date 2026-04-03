@@ -1,0 +1,264 @@
+---
+title: 'Control flow'
+description: 'Use if/else, match, for, while, loop, break, continue, and return to control execution in Nushell scripts.'
+---
+
+Nushell provides the full set of control-flow constructs you would expect: conditional branching, pattern matching, iteration, and early exit. All of them are parser keywords compiled by the IR compiler.
+
+## `if` / `else if` / `else`
+
+`if` conditionally runs a block. The condition is a math expression — no explicit `true`/`false` comparison needed.
+
+```nu
+if 2 < 3 { 'yes!' }
+# => yes!
+```
+
+Add an `else` branch for the false case:
+
+```nu
+if 5 < 3 { 'yes!' } else { 'no!' }
+# => no!
+```
+
+Chain branches with `else if`:
+
+```nu
+if 5 < 3 { 'yes!' } else if 4 < 5 { 'no!' } else { 'okay!' }
+# => no!
+```
+
+### `if` as an expression
+
+`if` is an expression in Nushell. You can use it anywhere a value is expected:
+
+```nu
+let label = if $score >= 90 { "A" } else if $score >= 80 { "B" } else { "C" }
+```
+
+```nu
+let x = if false { -1 } else { 1 }
+# $x == 1
+```
+
+## `match` pattern matching
+
+`match` tests a value against a series of patterns and runs the first arm that matches.
+
+```nu
+match 3 { 1 => 'one', 2 => 'two', 3 => 'three' }
+# => three
+```
+
+### Wildcards and catch-all
+
+Use `_` as a catch-all arm:
+
+```nu
+match 3 { 1 => { 'yes!' }, _ => { 'no!' } }
+# => no!
+```
+
+### Alternative patterns
+
+Use `|` to match multiple values in one arm:
+
+```nu
+match 'three' { 1 | 'one' => '-', 2 | 'two' => '--', 3 | 'three' => '---' }
+# => ---
+```
+
+### Range patterns
+
+Match against a range:
+
+```nu
+match 3 { 1..10 => 'yes!' }
+# => yes!
+```
+
+### Record patterns
+
+Destructure a record and bind its fields to variables:
+
+```nu
+match {a: 100} { {a: $my_value} => { $my_value } }
+# => 100
+```
+
+### List patterns
+
+Destructure a list and bind elements:
+
+```nu
+match [1, 2, 3] { [$a, $b, $c] => { $a + $b + $c }, _ => 0 }
+# => 6
+```
+
+Use `..` to capture the tail of a list:
+
+```nu
+match [1 2 3] {
+    [$x, ..$y] if $x == 1 => { 'good list' },
+    _ => { 'not a very good list' }
+}
+# => good list
+```
+
+### Guards
+
+Add an `if` guard after a pattern to apply an extra condition:
+
+```nu
+match [1 2 3] {
+    [$x, ..$y] if $x == 1 => { 'good list' },
+    _ => { 'not a very good list' }
+}
+```
+
+### Matching pipeline input
+
+Use `$in` to match on the current pipeline value:
+
+```nu
+{a: {b: 3}} | match $in { {a: { $b }} => ($b + 10) }
+# => 13
+```
+
+## `for` loops
+
+`for` iterates over a list or range.
+
+```nu
+for x in [1 2 3] { print ($x * $x) }
+# 1
+# 4
+# 9
+```
+
+Use a range to iterate over a sequence of numbers:
+
+```nu
+for $x in 1..3 { print $x }
+# 1
+# 2
+# 3
+```
+
+### Iterating with an index
+
+Use `enumerate` to pair each item with its index:
+
+```nu
+for $it in (['bob' 'fred'] | enumerate) {
+    print $"($it.index) is ($it.item)"
+}
+# 0 is bob
+# 1 is fred
+```
+
+<Note>
+`for` loops return nothing. Use `each` when you want to transform a list into a new list.
+</Note>
+
+## `while` loops
+
+`while` runs a block repeatedly as long as its condition is true:
+
+```nu
+mut x = 0
+while $x < 10 { $x = $x + 1 }
+$x
+# => 10
+```
+
+`while` requires a mutable variable to be useful, since the loop body needs to change state.
+
+## `loop` with `break` and `continue`
+
+`loop` runs a block indefinitely. Use `break` to exit and `continue` to skip to the next iteration.
+
+```nu
+mut x = 0
+loop {
+    if $x > 10 { break }
+    $x = $x + 1
+}
+$x
+# => 11
+```
+
+Use `continue` to skip the rest of the current iteration:
+
+```nu
+for i in 1..10 {
+    if $i == 5 { continue }
+    print $i
+}
+# Prints 1 2 3 4 6 7 8 9 10 (skips 5)
+```
+
+<Warning>
+`break` and `continue` only work inside `while`, `loop`, and `for` loops. They cannot be used inside `each` or other filter commands.
+</Warning>
+
+## `return` from commands
+
+`return` exits a custom command early, optionally with a value:
+
+```nu
+def foo [] { return }
+```
+
+```nu
+def find-first [list: list<int>, target: int] {
+    for item in $list {
+        if $item == $target {
+            return $item
+        }
+    }
+    null
+}
+
+find-first [1 2 3 4 5] 3
+# => 3
+```
+
+<Note>
+`return` is only meaningful inside a `def` body. It does not work at the top level or inside a closure called with `each`.
+</Note>
+
+## Complete example
+
+The following script combines several control-flow constructs to classify a list of numbers:
+
+```nu
+def classify [nums: list<int>] {
+    mut results = []
+    for n in $nums {
+        let label = match $n {
+            0 => "zero",
+            1..9 => "single digit",
+            10..99 => "double digit",
+            _ => "large"
+        }
+        $results = ($results | append {n: $n, label: $label})
+    }
+    $results
+}
+
+classify [0 5 42 100]
+```
+
+Output:
+
+```
+╭───┬─────┬───────────────╮
+│ # │  n  │     label     │
+├───┼─────┼───────────────┤
+│ 0 │   0 │ zero          │
+│ 1 │   5 │ single digit  │
+│ 2 │  42 │ double digit  │
+│ 3 │ 100 │ large         │
+╰───┴─────┴───────────────╯
+```

@@ -1,0 +1,399 @@
+---
+title: "Strings"
+description: "Commands for searching, transforming, splitting, parsing, and formatting string data."
+---
+
+String commands are grouped under `str`, `split`, `format`, `char`, `ansi`, and a few standalone commands like `parse` and `detect columns`.
+
+## str commands
+
+<AccordionGroup>
+
+  <Accordion title="str contains — check for a substring">
+    Check whether the input string contains a given substring. Returns a boolean.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--ignore-case` | `-i` | Case-insensitive match |
+
+    ```nu
+    str contains <substring> [cell_paths...]
+    ```
+
+    ```nu
+    'my_library.rb' | str contains '.rb'            # → true
+    'my_library.rb' | str contains --ignore-case '.RB'  # → true
+
+    # Apply to a specific column in a record
+    { ColA: test, ColB: 100 } | str contains 'e' ColA
+    ```
+  </Accordion>
+
+  <Accordion title="str replace — find and replace">
+    Find and replace text in a string. Supports literal substrings, regex patterns, and closure replacers.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--all` | `-a` | Replace all occurrences, not just the first |
+    | `--regex` | `-r` | Treat the search pattern as a regular expression |
+    | `--no-expand` | `-n` | Do not expand capture group references (like `$name`) in the replacement |
+
+    ```nu
+    str replace <find> <replace> [cell_paths...]
+    ```
+
+    ```nu
+    # Replace the first occurrence
+    'abc abc abc' | str replace 'b' 'z'         # → "azc abc abc"
+
+    # Replace all occurrences
+    'abc abc abc' | str replace --all 'b' 'z'   # → "azc azc azc"
+
+    # Regex with capture groups
+    'my_library.rb' | str replace -r '(.+).rb' '$1.nu'  # → "my_library.nu"
+    ```
+  </Accordion>
+
+  <Accordion title="str trim — strip whitespace or a character">
+    Trim whitespace or a specific character from the start, end, or both ends of a string.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--char` | `-c` | Character to trim instead of whitespace |
+    | `--left` | `-l` | Trim from the start only |
+    | `--right` | `-r` | Trim from the end only |
+
+    ```nu
+    str trim [cell_paths...]
+    ```
+
+    ```nu
+    'Nu shell ' | str trim                          # → "Nu shell"
+    '=== Nu shell ===' | str trim --char '='        # → " Nu shell "
+    ' Nu shell ' | str trim --left                  # → "Nu shell "
+    ' Nu shell ' | str trim --right                 # → " Nu shell"
+    '=== Nu shell ===' | str trim --right --char '='  # → "=== Nu shell "
+    ```
+  </Accordion>
+
+  <Accordion title="str length — count characters">
+    Count the number of Unicode grapheme clusters (visible characters) in each string.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--utf-8-bytes` | `-b` | Count raw UTF-8 bytes instead of graphemes |
+
+    ```nu
+    str length [cell_paths...]
+    ```
+
+    ```nu
+    'hello' | str length                    # → 5
+    ['one' 'two' 'three'] | str length      # → [3, 3, 5]
+    ```
+  </Accordion>
+
+  <Accordion title="str upcase — convert to uppercase">
+    Convert the input string(s) to uppercase.
+
+    ```nu
+    'hello' | str upcase      # → "HELLO"
+    ```
+  </Accordion>
+
+  <Accordion title="str downcase — convert to lowercase">
+    Convert the input string(s) to lowercase.
+
+    ```nu
+    'HELLO' | str downcase    # → "hello"
+    ```
+  </Accordion>
+
+  <Accordion title="str capitalize — capitalize first letter">
+    Capitalize the first letter of each string in the input.
+
+    ```nu
+    'hello world' | str capitalize   # → "Hello world"
+    ```
+  </Accordion>
+
+  <Accordion title="str starts-with — check prefix">
+    Check whether the input string starts with the given prefix. Returns a boolean.
+
+    ```nu
+    str starts-with <string> [cell_paths...]
+    ```
+
+    ```nu
+    'hello world' | str starts-with 'hello'     # → true
+    'hello world' | str starts-with 'world'     # → false
+    ```
+  </Accordion>
+
+  <Accordion title="str ends-with — check suffix">
+    Check whether the input string ends with the given suffix. Returns a boolean.
+
+    ```nu
+    str ends-with <string> [cell_paths...]
+    ```
+
+    ```nu
+    'hello world' | str ends-with 'world'   # → true
+    'my_file.rb' | str ends-with '.rb'      # → true
+    ```
+  </Accordion>
+
+  <Accordion title="str index-of — find position of a substring">
+    Return the start index of the first occurrence of the substring in the input, or `-1` if not found. Indices are zero-based.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--range` | `-r` | Search only within this index range |
+    | `--end` | `-e` | Search from the end |
+
+    ```nu
+    str index-of <string> [cell_paths...]
+    ```
+
+    ```nu
+    'hello world' | str index-of 'world'    # → 6
+    'hello world' | str index-of 'xyz'      # → -1
+    ```
+  </Accordion>
+
+  <Accordion title="str substring — extract a slice">
+    Extract a substring from the input using a start..end index range. The first character is index 0.
+
+    ```nu
+    str substring <range> [cell_paths...]
+    ```
+
+    ```nu
+    'hello world' | str substring 0..4    # → "hello"
+    'hello world' | str substring 6..     # → "world"
+    ```
+  </Accordion>
+
+  <Accordion title="str join — concatenate strings">
+    Concatenate a list of strings into a single string, with an optional separator.
+
+    ```nu
+    str join [separator]
+    ```
+
+    ```nu
+    ['a' 'b' 'c'] | str join              # → "abc"
+    ['a' 'b' 'c'] | str join ', '        # → "a, b, c"
+    ```
+  </Accordion>
+
+</AccordionGroup>
+
+## Splitting
+
+<AccordionGroup>
+
+  <Accordion title="split row — split a string into rows">
+    Split a string into multiple rows (a list) using a separator string or regex.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--regex` | `-r` | Treat separator as a regular expression |
+    | `--number` | `-n` | Maximum number of splits |
+
+    ```nu
+    split row <separator>
+    ```
+
+    ```nu
+    'a--b--c' | split row '--'    # → ["a", "b", "c"]
+    'abc' | split row ''          # → ["", "a", "b", "c", ""]
+    '1,2,3' | split row ','       # → ["1", "2", "3"]
+    ```
+  </Accordion>
+
+  <Accordion title="split column — split a string into columns">
+    Split a string into multiple columns in a table using a separator.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--regex` | `-r` | Treat separator as a regular expression |
+    | `--collapse-empty` | `-c` | Remove empty columns |
+
+    ```nu
+    split column <separator> [column_names...]
+    ```
+
+    ```nu
+    'a--b--c' | split column '--'
+    # → [{column0: a, column1: b, column2: c}]
+
+    # Name the columns explicitly
+    'a--b--c' | split column '--' x y z
+    # → [{x: a, y: b, z: c}]
+    ```
+  </Accordion>
+
+</AccordionGroup>
+
+## Parsing
+
+<AccordionGroup>
+
+  <Accordion title="parse — extract structured data from text">
+    Parse columns from a string using a simple pattern or a regular expression. Pattern placeholders are written as `{name}`.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--regex` | `-r` | Use a regular expression with named capture groups |
+
+    ```nu
+    parse <pattern>
+    ```
+
+    ```nu
+    # Simple pattern
+    "hi there" | parse "{foo} {bar}"
+    # → [{foo: hi, bar: there}]
+
+    # Ignore a column with _
+    "hello world" | parse "{foo} {_}"
+    # → [{foo: hello}]
+
+    # Regex with named captures
+    "foo bar." | parse --regex '\s*(?<name>\w+)(?=\.)'
+    # → [{name: bar}]
+    ```
+  </Accordion>
+
+  <Accordion title="detect columns — auto-detect columns from text">
+    Attempt to automatically split whitespace-delimited text into multiple columns — useful for parsing command output.
+
+    ```nu
+    detect columns
+    ```
+
+    ```nu
+    # Parse space-separated text into a table
+    "col1 col2 col3\nval1 val2 val3" | detect columns
+    ```
+  </Accordion>
+
+</AccordionGroup>
+
+## Formatting
+
+<AccordionGroup>
+
+  <Accordion title="format date — format a date as a string">
+    Format a date or datetime value using a `strftime`-compatible format string. When no format is given, uses RFC 2822.
+
+    ```nu
+    format date [format_string]
+    ```
+
+    ```nu
+    # Default format (RFC 2822)
+    '2021-10-22 20:00:12 +01:00' | format date
+    # → "Fri, 22 Oct 2021 20:00:12 +0100"
+
+    # RFC 3339 / ISO 8601
+    date now | format date "%+"
+
+    # Custom format
+    date now | format date "%Y-%m-%d %H:%M:%S"
+    ```
+  </Accordion>
+
+  <Accordion title="format duration — format a duration with a specific unit">
+    Convert a duration value to a string with a specified unit of time.
+
+    ```nu
+    format duration <unit>
+    ```
+
+    Units: `ns`, `us`, `ms`, `sec`, `min`, `hr`, `day`, `wk`
+
+    ```nu
+    1000000000ns | format duration sec    # → "1 sec"
+    90sec | format duration min           # → "1.5 min"
+    ```
+  </Accordion>
+
+</AccordionGroup>
+
+## Special characters
+
+<AccordionGroup>
+
+  <Accordion title="char — output special characters">
+    Output named special characters such as newlines, Unicode code points, and symbols.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--list` | `-l` | List all available named characters |
+    | `--unicode` | `-u` | Interpret argument as a Unicode code point (hex) |
+
+    ```nu
+    char <character>
+    ```
+
+    ```nu
+    char newline          # → "\n"
+    char tab              # → "\t"
+    char --unicode 1f378  # → "🍸"
+    char --list           # list all named characters
+    ```
+  </Accordion>
+
+  <Accordion title="ansi — output ANSI escape codes">
+    Output ANSI escape sequences for text color and style. Use inside string interpolation to color terminal output.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--escape` | `-e` | Return the raw escape character |
+    | `--osc` | `-o` | OSC sequence number |
+    | `--list` | `-l` | List all available code names |
+
+    ```nu
+    ansi <code>
+    ```
+
+    ```nu
+    # Green text
+    ansi green                   # → "\e[32m"
+
+    # Reset all styles
+    ansi reset                   # → "\e[0m"
+
+    # Styled string using interpolation
+    $"(ansi red_bold)Error(ansi reset): something went wrong"
+
+    # List all available codes
+    ansi --list
+    ```
+
+    Common codes: `black`, `red`, `green`, `yellow`, `blue`, `purple`, `cyan`, `white`, `reset`, and their `_bold`, `_dimmed`, `_italic`, `_underline` variants.
+  </Accordion>
+
+</AccordionGroup>

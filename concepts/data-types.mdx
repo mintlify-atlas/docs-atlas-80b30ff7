@@ -1,0 +1,317 @@
+---
+title: "Data types"
+description: "Every value in Nushell has a concrete type. Understanding Nu's type system is the foundation for writing correct pipelines and commands."
+---
+
+Unlike traditional shells that treat all data as text, Nushell attaches a type to every value that flows through a pipeline. The type system is used at both parse time (for static checking) and runtime (for dispatch and error reporting).
+
+Types are defined in [`crates/nu-protocol/src/ty.rs`](https://github.com/nushell/nushell/blob/main/crates/nu-protocol/src/ty.rs) as the `Type` enum.
+
+## Checking a value's type
+
+Use `describe` to inspect the type of any value at runtime:
+
+```nu
+42 | describe
+# => int
+
+"hello" | describe
+# => string
+
+[1 2 3] | describe
+# => list<int>
+
+{name: "Alice", age: 30} | describe
+# => record<name: string, age: int>
+```
+
+---
+
+## Types catalog
+
+<AccordionGroup>
+  <Accordion title="int — 64-bit signed integer">
+    Whole numbers. Internally an `i64`.
+
+    ```nu
+    42
+    -7
+    0xFF   # hex literal
+    0b1010 # binary literal
+    0o17   # octal literal
+    ```
+
+    Arithmetic on integers stays as integer until a float is introduced:
+
+    ```nu
+    10 / 3   # => 3  (integer division)
+    10 / 3.0 # => 3.3333333333333335
+    ```
+  </Accordion>
+
+  <Accordion title="float — 64-bit floating point">
+    Decimal numbers. Internally an `f64`.
+
+    ```nu
+    3.14
+    -0.5
+    1.0e10
+    ```
+
+    `int` and `float` share the supertype `number`, so commands that accept `number` accept either.
+
+    ```nu
+    1.5 | describe   # => float
+    ```
+  </Accordion>
+
+  <Accordion title="string — UTF-8 text">
+    Immutable UTF-8 text. Supports interpolation with `$"..."` syntax.
+
+    ```nu
+    "hello, world"
+    'single-quoted string'
+    $"today is (date now | format date '%Y-%m-%d')"
+    ```
+
+    Strings support escape sequences (`\n`, `\t`, `\\`, `\"`) inside double-quoted literals.
+  </Accordion>
+
+  <Accordion title="bool — boolean">
+    `true` or `false`.
+
+    ```nu
+    true
+    false
+    (1 == 1)  # => true
+    ```
+  </Accordion>
+
+  <Accordion title="nothing — null / absence of value">
+    Represents no value. Displayed as empty output. Commands that produce no meaningful result return `nothing`.
+
+    ```nu
+    null | describe   # => nothing
+    ```
+
+    `nothing` is the default type for `Type::Nothing` and is what an empty pipeline returns.
+  </Accordion>
+
+  <Accordion title="list — ordered sequence">
+    An ordered, heterogeneous-or-homogeneous sequence of values. The type carries its inner type: `list<int>`, `list<string>`, `list<any>`.
+
+    ```nu
+    [1 2 3]             # list<int>
+    ["a" "b" "c"]       # list<string>
+    [1 "two" true]      # list<any>
+
+    [1 2 3] | get 0     # => 1
+    [1 2 3] | length    # => 3
+    ```
+
+    Lists are covariant: `list<int>` is a subtype of `list<any>`.
+  </Accordion>
+
+  <Accordion title="record — key-value map">
+    An ordered map of named fields. The type carries field names and their types: `record<name: string, age: int>`.
+
+    ```nu
+    {name: "Alice", age: 30}
+    {x: 1, y: 2} | get x    # => 1
+    ```
+
+    Access fields with dot notation or `get`:
+
+    ```nu
+    let r = {a: 1, b: 2}
+    $r.a       # => 1
+    $r | get b # => 2
+    ```
+  </Accordion>
+
+  <Accordion title="table — list of records">
+    A structured, columnar data set — the most common output from filesystem and system commands. Represented as `table<col1: type, col2: type, ...>`.
+
+    ```nu
+    ls
+    # ╭───┬──────────┬──────┬──────────┬────────────────╮
+    # │ # │   name   │ type │   size   │    modified    │
+    # ├───┼──────────┼──────┼──────────┼────────────────┤
+    # │ 0 │ foo.txt  │ file │   120 B  │ 2 minutes ago  │
+    # ╰───┴──────────┴──────┴──────────┴────────────────╯
+    ```
+
+    A table is structurally a `list<record>`. You can index rows by integer or select columns by name:
+
+    ```nu
+    ls | get 0          # first row as a record
+    ls | get name       # list of name values
+    ```
+  </Accordion>
+
+  <Accordion title="binary — raw bytes">
+    A sequence of raw bytes. Displayed as a hex dump. Useful for file I/O and binary protocols.
+
+    ```nu
+    0x[DE AD BE EF]
+    0x[DE AD BE EF] | describe   # => binary
+    ```
+
+    Convert to/from strings:
+
+    ```nu
+    "hello" | into binary
+    0x[68 65 6C 6C 6F] | decode utf-8   # => "hello"
+    ```
+  </Accordion>
+
+  <Accordion title="datetime — point in time">
+    A `DateTime<FixedOffset>` value (from the `chrono` crate). Displayed in ISO 8601 format.
+
+    ```nu
+    date now
+    # => 2026-04-03 12:00:00 +00:00
+
+    "2024-01-15" | into datetime
+    ```
+
+    Subtracting two datetimes yields a `duration`.
+  </Accordion>
+
+  <Accordion title="duration — time span">
+    Stored internally as nanoseconds (`i64`). Literals use unit suffixes.
+
+    | Suffix | Unit         |
+    | ------ | ------------ |
+    | `ns`   | nanoseconds  |
+    | `µs`   | microseconds |
+    | `ms`   | milliseconds |
+    | `sec`  | seconds      |
+    | `min`  | minutes      |
+    | `hr`   | hours        |
+    | `day`  | days         |
+    | `wk`   | weeks        |
+
+    ```nu
+    30sec
+    2hr + 15min
+    1wk - 1day
+    ```
+  </Accordion>
+
+  <Accordion title="filesize — byte quantity">
+    A signed byte count. Displayed with human-readable units. Supported unit suffixes: `B`, `kB`, `MB`, `GB`, `TB`, `PB`, `EB`, `KiB`, `MiB`, `GiB`, `TiB`, `PiB`, `EiB`.
+
+    ```nu
+    1mb
+    4.5gib
+    512kb | describe   # => filesize
+    ```
+
+    Arithmetic is supported:
+
+    ```nu
+    1gb - 500mb   # => 500.0 MB
+    ```
+  </Accordion>
+
+  <Accordion title="closure — callable block">
+    A first-class function value. Closures capture their lexical environment.
+
+    ```nu
+    let double = {|x| $x * 2}
+    $double | describe   # => closure
+
+    [1 2 3] | each $double   # => [2 4 6]
+    ```
+
+    Closures are defined with `{|params| body}` syntax. The `|params|` section is optional for zero-argument closures.
+  </Accordion>
+
+  <Accordion title="range — lazy sequence">
+    A lazy, iterable range of integers or floats. Ranges are not materialized until iterated.
+
+    ```nu
+    1..10      # inclusive: 1, 2, …, 10
+    1..<10     # right-exclusive: 1, 2, …, 9
+    1..2..10   # with step: 1, 3, 5, 7, 9
+
+    1..10 | length   # => 10
+    ```
+
+    Unbounded ranges are valid but must be bounded before collecting:
+
+    ```nu
+    1.. | first 5   # => [1 2 3 4 5]
+    ```
+  </Accordion>
+
+  <Accordion title="glob — path pattern">
+    A glob pattern for filesystem expansion. Structurally similar to `string` but triggers glob expansion when passed to file commands.
+
+    ```nu
+    let g: glob = "*.toml"
+    ls $g   # expands the glob at call time
+    ```
+
+    A bare string and a typed `glob` are mutually assignable at the type level (`glob` is a subtype of `string` and vice versa), but only a `glob`-typed value triggers expansion.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Type conversions
+
+Use `into` subcommands to convert between types explicitly:
+
+<CodeGroup>
+
+```nu into int
+"42" | into int       # => 42
+true | into int       # => 1
+3.9 | into int        # => 3 (truncates)
+```
+
+```nu into float
+"3.14" | into float   # => 3.14
+42 | into float       # => 42.0
+```
+
+```nu into string
+42 | into string      # => "42"
+true | into string    # => "true"
+```
+
+```nu into datetime
+"2024-01-15" | into datetime
+```
+
+</CodeGroup>
+
+<Tip>
+  Use `describe` after a conversion to confirm the resulting type.
+</Tip>
+
+---
+
+## Type hierarchy
+
+The type system includes two supertypes:
+
+- **`any`** — top type; every type is a subtype of `any`.
+- **`number`** — supertype of `int` and `float`.
+
+From `ty.rs`, the subtype relationships include:
+
+```text
+int      ⊆ number
+float    ⊆ number
+int      ⊆ any
+string   ⊆ glob   (and glob ⊆ string — mutually assignable)
+list<T>  ⊆ list<U>  when T ⊆ U  (covariant)
+table    ⊆ list<record>
+```
+
+<Note>
+  `nothing` is the default type when no value is present. An empty pipeline returns `PipelineData::Empty`, which corresponds to `Type::Nothing`.
+</Note>

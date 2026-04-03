@@ -1,0 +1,501 @@
+---
+title: "Writing plugins"
+description: "Build a Nushell plugin in Rust using the nu-plugin crate."
+---
+
+A Nushell plugin is a Rust binary crate that implements one or more commands and hands control to `serve_plugin()`. Nu launches the binary, exchanges protocol messages over stdin/stdout, and makes the commands available in the shell.
+
+This guide walks through building a working plugin from scratch, using real patterns from the plugins in the Nushell source tree.
+
+## Set up the project
+
+<Steps>
+  <Step title="Create a new binary crate">
+    The crate name must start with `nu_plugin_` — Nu uses the filename to derive the plugin's internal name:
+
+    ```nu
+    cargo new nu_plugin_hello --name nu_plugin_hello
+    ```
+  </Step>
+
+  <Step title="Add dependencies to Cargo.toml">
+    ```toml
+    [package]
+    name = "nu_plugin_hello"
+    version = "0.1.0"
+    edition = "2021"
+
+    [[bin]]
+    name = "nu_plugin_hello"
+    bench = false
+
+    [lib]
+    bench = false
+
+    [dependencies]
+    nu-plugin = "0.111"
+    nu-protocol = { version = "0.111", features = ["plugin"] }
+
+    [dev-dependencies]
+    nu-plugin-test-support = "0.111"
+    ```
+
+    <Tip>
+      Match the `nu-plugin` version to the version of Nushell you are targeting. Both `nu-plugin` and `nu-protocol` are published to crates.io with each Nushell release.
+    </Tip>
+  </Step>
+
+  <Step title="Write the plugin struct">
+    The plugin struct holds any shared state your commands need. Because multiple invocations can run in parallel, the struct must implement `Sync`. If you need interior mutability, use `Mutex` or channels.
+
+    ```rust
+    use nu_plugin::{Plugin, PluginCommand, MsgPackSerializer, serve_plugin};
+
+    pub struct HelloPlugin;
+
+    impl Plugin for HelloPlugin {
+        fn version(&self) -> String {
+            // Return the crate version so Nu can detect mismatches.
+            env!("CARGO_PKG_VERSION").into()
+        }
+
+        fn commands(&self) -> Vec<Box<dyn PluginCommand<Plugin = Self>>> {
+            vec![Box::new(HelloCommand)]
+        }
+    }
+
+    fn main() {
+        serve_plugin(&HelloPlugin, MsgPackSerializer)
+    }
+    ```
+
+    `serve_plugin()` takes ownership of execution. It handles the `--stdio` flag, negotiates the protocol with Nu, dispatches calls to your command structs, and exits when Nu sends `Goodbye`.
+  </Step>
+
+  <Step title="Implement a command">
+    For most commands, implement `SimplePluginCommand`. Input is collected into a single `Value` before your `run()` is called:
+
+    ```rust
+    use nu_plugin::{EngineInterface, EvaluatedCall, SimplePluginCommand};
+    use nu_protocol::{LabeledError, Signature, Type, Value};
+
+    pub struct HelloCommand;
+
+    impl SimplePluginCommand for HelloCommand {
+        type Plugin = HelloPlugin;
+
+        fn name(&self) -> &str {
+            "hello"
+        }
+
+        fn description(&self) -> &str {
+            "Say hello from a plugin"
+        }
+
+        fn signature(&self) -> Signature {
+            Signature::build(self.name())
+                .input_output_type(Type::Nothing, Type::String)
+        }
+
+        fn run(
+            &self,
+            _plugin: &HelloPlugin,
+            _engine: &EngineInterface,
+            call: &EvaluatedCall,
+            _input: &Value,
+        ) -> Result<Value, LabeledError> {
+            Ok(Value::string("Hello from a plugin!", call.head))
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Register and test">
+    ```nu
+    cargo build --release
+    plugin add target/release/nu_plugin_hello
+    plugin use hello
+    hello   # => Hello from a plugin!
+    ```
+  </Step>
+</Steps>
+
+## The Plugin trait
+
+Every plugin implements this trait:
+
+```rust
+pub trait Plugin: Sync {
+    /// The plugin version, reported to Nu on registration.
+    fn version(&self) -> String;
+
+    /// All commands this plugin provides. Called once at startup.
+    fn commands(&self) -> Vec<Box<dyn PluginCommand<Plugin = Self>>>;
+}
+```
+
+`version()` should return `env!("CARGO_PKG_VERSION").into()` so it automatically tracks your `Cargo.toml` version. Nu uses the version to warn when a registered plugin binary differs from the one that was registered.
+
+## The SimplePluginCommand trait
+
+Use `SimplePluginCommand` for commands that work on a single value:
+
+```rust
+pub trait SimplePluginCommand: Sync {
+    type Plugin: Plugin;
+
+    fn name(&self) -> &str;
+    fn description(&self) -> &str;
+    fn signature(&self) -> Signature;
+
+    fn run(
+        &self,
+        plugin: &Self::Plugin,
+        engine: &EngineInterface,
+        call: &EvaluatedCall,
+        input: &Value,
+    ) -> Result<Value, LabeledError>;
+
+    // Optional:
+    fn extra_description(&self) -> &str { "" }
+    fn search_terms(&self) -> Vec<&str> { vec![] }
+    fn examples(&self) -> Vec<Example<'_>> { vec![] }
+}
+```
+
+`SimplePluginCommand` is automatically implemented as a `PluginCommand`, consuming the entire input stream before calling `run()`. Do not use it if input could be a large stream.
+
+## Building signatures
+
+The `Signature` type declares the shape of your command to Nu. Here is the full range of builder methods, taken from `nu_plugin_example`:
+
+```rust
+use nu_protocol::{Category, Signature, SyntaxShape};
+
+fn signature(&self) -> Signature {
+    Signature::build(self.name())
+        // Required positional argument
+        .required("a", SyntaxShape::Int, "Required integer value.")
+        // Second required positional argument
+        .required("b", SyntaxShape::String, "Required string value.")
+        // Boolean flag (present = true)
+        .switch("flag", "A flag for the signature.", Some('f'))
+        // Optional positional argument
+        .optional("opt", SyntaxShape::Int, "Optional number.")
+        // Named argument with a value
+        .named("named", SyntaxShape::String, "Named string.", Some('n'))
+        // Rest arguments (collects remaining positional args)
+        .rest("rest", SyntaxShape::String, "Rest value string.")
+        .category(Category::Experimental)
+}
+```
+
+Input and output types are declared with `.input_output_type()` or `.input_output_types()`:
+
+```rust
+Signature::build(self.name())
+    .input_output_type(Type::Nothing, Type::String)
+```
+
+## Reading arguments with EvaluatedCall
+
+`EvaluatedCall` is passed to every `run()` method. All arguments have already been evaluated to `Value`s before the call reaches your plugin.
+
+<CodeGroup>
+
+```rust required positional
+// The first required positional arg as i64
+let a: i64 = call.req(0)?;
+```
+
+```rust optional positional
+// An optional positional arg; returns None if not provided
+let opt: Option<i64> = call.opt(0)?;
+```
+
+```rust named value
+// A named argument --named <value>
+let name: Option<String> = call.get_flag("named")?;
+```
+
+```rust switch/flag
+// A boolean flag --flag
+let verbose = call.has_flag("flag")?;
+```
+
+```rust rest arguments
+// All remaining positional args as Vec<String>
+let rest: Vec<String> = call.rest(2)?;
+```
+
+</CodeGroup>
+
+Real example from `nu_plugin_inc` — reading a cell path and three switches:
+
+```rust
+fn run(
+    &self,
+    _plugin: &IncPlugin,
+    _engine: &EngineInterface,
+    call: &EvaluatedCall,
+    input: &Value,
+) -> Result<Value, LabeledError> {
+    let mut inc = self.clone();
+
+    let cell_path: Option<CellPath> = call.opt(0)?;
+    inc.cell_path = cell_path;
+
+    if call.has_flag("major")? {
+        inc.for_semver(SemVerAction::Major);
+    }
+    if call.has_flag("minor")? {
+        inc.for_semver(SemVerAction::Minor);
+    }
+    if call.has_flag("patch")? {
+        inc.for_semver(SemVerAction::Patch);
+    }
+
+    inc.inc(call.head, input)
+}
+```
+
+## The PluginCommand trait (streaming)
+
+For commands that produce or consume streams, implement `PluginCommand` directly. The `run()` method receives and returns `PipelineData`:
+
+```rust
+use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
+use nu_protocol::{LabeledError, PipelineData, Signals, Signature, Type, Value};
+
+pub struct Lowercase;
+
+impl PluginCommand for Lowercase {
+    type Plugin = LowercasePlugin;
+
+    fn name(&self) -> &str { "lowercase" }
+
+    fn description(&self) -> &str {
+        "Convert each string in a stream to lowercase"
+    }
+
+    fn signature(&self) -> Signature {
+        Signature::build(self.name())
+            .input_output_type(
+                Type::List(Type::String.into()),
+                Type::List(Type::String.into()),
+            )
+    }
+
+    fn run(
+        &self,
+        _plugin: &LowercasePlugin,
+        _engine: &EngineInterface,
+        call: &EvaluatedCall,
+        input: PipelineData,
+    ) -> Result<PipelineData, LabeledError> {
+        let span = call.head;
+        Ok(input.map(move |value| {
+            value
+                .as_str()
+                .map(|s| Value::string(s.to_lowercase(), span))
+                .unwrap_or_else(|err| Value::error(err, span))
+        }, &Signals::empty())?)
+    }
+}
+```
+
+<Note>
+Errors inside a stream should be returned as `Value::error(...)` items rather than aborting the entire stream by returning `Err`. This matches how Nu handles errors in list pipelines.
+</Note>
+
+## Calling back into Nu with EngineInterface
+
+`EngineInterface` is passed to every `run()` method. It lets your plugin call back into the engine:
+
+| Method | Description |
+|---|---|
+| `engine.get_config()` | Fetch the full Nu configuration |
+| `engine.get_plugin_config()` | Fetch `$env.config.plugins.NAME` for this plugin |
+| `engine.get_env_var("NAME")` | Read an environment variable |
+| `engine.get_env_vars()` | Read all environment variables |
+| `engine.get_current_dir()` | Get the current working directory |
+| `engine.add_env_var("NAME", value)` | Set an environment variable in the caller's scope |
+| `engine.get_help()` | Get the help text for the current command |
+| `engine.is_using_stdio()` | Returns `true` when communicating over stdio |
+
+<Warning>
+Engine calls block until Nu responds. Do not hold locks or perform time-sensitive work while waiting for a response.
+</Warning>
+
+## Choosing a serializer
+
+Pass the serializer as the second argument to `serve_plugin()`:
+
+<Tabs>
+  <Tab title="MsgPack (recommended)">
+    ```rust
+    use nu_plugin::{MsgPackSerializer, serve_plugin};
+
+    fn main() {
+        serve_plugin(&HelloPlugin, MsgPackSerializer)
+    }
+    ```
+
+    `MsgPackSerializer` is compact and fast. Use it for all production plugins.
+  </Tab>
+  <Tab title="JSON">
+    ```rust
+    use nu_plugin::{JsonSerializer, serve_plugin};
+
+    fn main() {
+        serve_plugin(&HelloPlugin, JsonSerializer {})
+    }
+    ```
+
+    `JsonSerializer` produces human-readable wire messages. Useful when debugging the protocol, but larger and slower than MsgPack.
+  </Tab>
+</Tabs>
+
+The serializer choice is encoded in the first bytes the plugin writes, so Nu automatically detects which encoding to use when communicating with the binary.
+
+## Adding examples
+
+Examples appear in `help <command>` output and can be automatically tested:
+
+```rust
+use nu_protocol::{Example, Value};
+
+fn examples(&self) -> Vec<Example<'_>> {
+    vec![
+        Example {
+            example: "example one 3 bb",
+            description: "running example with an int value and string value",
+            result: None,
+        },
+    ]
+}
+```
+
+When `result` is `Some(value)`, `PluginTest::test_command_examples()` verifies that running the example actually produces that value.
+
+## Testing plugins
+
+Add `nu-plugin-test-support` to `[dev-dependencies]` and use `PluginTest` in your tests:
+
+```rust
+#[cfg(test)]
+mod tests {
+    use nu_plugin_test_support::PluginTest;
+
+    #[test]
+    fn test_examples() -> Result<(), nu_protocol::ShellError> {
+        PluginTest::new("example", ExamplePlugin.into())?
+            .test_command_examples(&One)
+    }
+}
+```
+
+`PluginTest::new()` registers the plugin in an in-process Nu engine without launching any external binary. `test_command_examples()` runs every example whose `result` is `Some(...)` and asserts the output matches.
+
+You can also run arbitrary Nu snippets against the plugin:
+
+```rust
+use nu_plugin_test_support::PluginTest;
+use nu_protocol::{Span, Value};
+
+#[test]
+fn test_hello() -> Result<(), nu_protocol::ShellError> {
+    let result = PluginTest::new("hello", HelloPlugin.into())?
+        .eval("hello")?
+        .into_value(Span::test_data())?;
+
+    assert_eq!(result, Value::test_string("Hello from a plugin!"));
+    Ok(())
+}
+```
+
+## Complete example: nu_plugin_inc
+
+The `inc` plugin from the Nushell source tree is a minimal but complete real-world example. It increments integers and semantic version strings, with support for targeting a cell path inside a record or table.
+
+<Accordion title="Full source of nu_plugin_inc">
+
+**src/main.rs**
+```rust
+use nu_plugin::{JsonSerializer, serve_plugin};
+use nu_plugin_inc::IncPlugin;
+
+fn main() {
+    serve_plugin(&IncPlugin, JsonSerializer {})
+}
+```
+
+**src/nu/mod.rs** — the Plugin and command implementation
+```rust
+use crate::{Inc, inc::SemVerAction};
+use nu_plugin::{EngineInterface, EvaluatedCall, Plugin, PluginCommand, SimplePluginCommand};
+use nu_protocol::{LabeledError, Signature, SyntaxShape, Value, ast::CellPath};
+
+pub struct IncPlugin;
+
+impl Plugin for IncPlugin {
+    fn version(&self) -> String {
+        env!("CARGO_PKG_VERSION").into()
+    }
+
+    fn commands(&self) -> Vec<Box<dyn PluginCommand<Plugin = Self>>> {
+        vec![Box::new(Inc::new())]
+    }
+}
+
+impl SimplePluginCommand for Inc {
+    type Plugin = IncPlugin;
+
+    fn name(&self) -> &str {
+        "inc"
+    }
+
+    fn description(&self) -> &str {
+        "Increment a value or version. Optionally use the column of a table."
+    }
+
+    fn signature(&self) -> Signature {
+        Signature::build(PluginCommand::name(self))
+            .optional("cell_path", SyntaxShape::CellPath, "Cell path to update.")
+            .switch("major", "Increment the major version (eg 1.2.1 -> 2.0.0).", Some('M'))
+            .switch("minor", "Increment the minor version (eg 1.2.1 -> 1.3.0).", Some('m'))
+            .switch("patch", "Increment the patch version (eg 1.2.1 -> 1.2.2).", Some('p'))
+    }
+
+    fn run(
+        &self,
+        _plugin: &IncPlugin,
+        _engine: &EngineInterface,
+        call: &EvaluatedCall,
+        input: &Value,
+    ) -> Result<Value, LabeledError> {
+        let mut inc = self.clone();
+
+        let cell_path: Option<CellPath> = call.opt(0)?;
+        inc.cell_path = cell_path;
+
+        if call.has_flag("major")? { inc.for_semver(SemVerAction::Major); }
+        if call.has_flag("minor")? { inc.for_semver(SemVerAction::Minor); }
+        if call.has_flag("patch")? { inc.for_semver(SemVerAction::Patch); }
+
+        inc.inc(call.head, input)
+    }
+}
+```
+
+Using it in Nu:
+```nu
+# Increment an integer
+1 | inc           # => 2
+
+# Increment a semantic version
+"1.2.1" | inc --patch   # => "1.2.2"
+"1.2.1" | inc --minor   # => "1.3.0"
+"1.2.1" | inc --major   # => "2.0.0"
+```
+</Accordion>

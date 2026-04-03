@@ -1,0 +1,381 @@
+---
+title: "Filesystem"
+description: "Commands for listing, navigating, reading, writing, copying, moving, and watching files and directories."
+---
+
+Filesystem commands let you interact with the file system. They are cross-platform: the same commands and flags work on Windows, macOS, and Linux.
+
+<AccordionGroup>
+
+  <Accordion title="ls — list directory contents">
+    List files and directories. Returns a table with columns `name`, `type`, `size`, and `modified`.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--all` | `-a` | Include hidden files (names beginning with `.`) |
+    | `--long` | `-l` | Show all available columns (slower; columns vary by platform) |
+    | `--short-names` | `-s` | Show only file names, not full paths |
+    | `--full-paths` | `-f` | Display absolute paths |
+    | `--du` | `-d` | Show apparent directory size (disk usage) instead of metadata size |
+
+    ```nu
+    ls [pattern]
+    ```
+
+    ```nu
+    # List visible files in the current directory
+    ls
+
+    # List all files including hidden
+    ls -a
+
+    # Filter using a glob pattern
+    ls *.rs
+
+    # Combine with where for richer filtering
+    ls | where type == dir
+    ls | where size > 2kb
+
+    # Recursive glob
+    ls -a **/*
+
+    # Sort by modification time, most recent first
+    ls | sort-by modified --reverse
+    ```
+  </Accordion>
+
+  <Accordion title="cd — change directory">
+    Change the current working directory.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--physical` | `-P` | Resolve symbolic links before processing `..` |
+
+    ```nu
+    cd [path]
+    ```
+
+    ```nu
+    # Navigate to a directory
+    cd /home/user/projects
+
+    # Go to the home directory
+    cd
+
+    # Go back to the previous directory
+    cd -
+    ```
+  </Accordion>
+
+  <Accordion title="open — load a file as structured data">
+    Load a file into a pipeline, automatically parsing structured formats (JSON, CSV, TOML, YAML, and more) based on the file extension.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--raw` | `-r` | Load as raw binary without parsing |
+
+    ```nu
+    open <files...>
+    ```
+
+    ```nu
+    # Parse a JSON file into a record
+    open config.json
+
+    # Load a CSV file as a table
+    open data.csv
+
+    # Read as raw bytes
+    open image.png --raw
+
+    # Pipe a filename from the pipeline
+    "data.json" | open
+    ```
+
+    <Tip>
+      Custom `from xyz` commands can add support for additional file extensions.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="save — write data to a file">
+    Save pipeline output to a file. Structured data is serialized based on the file extension.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--raw` | `-r` | Write as raw binary without serialization |
+    | `--append` | `-a` | Append to the end of the file instead of overwriting |
+    | `--force` | `-f` | Overwrite the destination without prompting |
+    | `--progress` | `-p` | Show a progress bar |
+    | `--stderr` | `-e` | Save stderr to a separate file (requires `--raw`) |
+
+    ```nu
+    save <filename>
+    ```
+
+    ```nu
+    # Save a table as JSON
+    ls | save files.json
+
+    # Append text to a log file
+    "new entry" | save --append app.log
+
+    # Save raw binary
+    0x[DE AD BE EF] | save --raw bytes.bin
+
+    # Force-overwrite an existing file
+    ls | to csv | save --force output.csv
+    ```
+  </Accordion>
+
+  <Accordion title="rm — remove files and directories">
+    Remove files and directories. Supports glob patterns, trash, and interactive confirmation.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--trash` | `-t` | Move to the platform trash instead of permanently deleting |
+    | `--permanent` | `-p` | Delete permanently, ignoring the `always_trash` config option |
+    | `--recursive` | `-r` | Delete directories recursively |
+    | `--force` | `-f` | Suppress errors when no file matches |
+    | `--verbose` | `-v` | Print names of deleted files |
+    | `--interactive` | `-i` | Prompt before each deletion |
+    | `--interactive-once` | `-I` | Prompt once before deleting multiple files |
+    | `--all` | `-a` | Include hidden files when `*` is used |
+
+    ```nu
+    rm <paths...>
+    ```
+
+    ```nu
+    # Remove a file
+    rm file.txt
+
+    # Move to trash
+    rm --trash file.txt
+
+    # Remove a directory recursively
+    rm --recursive old_dir/
+
+    # Ignore missing files
+    rm --force maybe-exists.txt
+
+    # Remove all zero-byte files
+    ls | where size == 0KB and type == file | each { rm $in.name } | null
+    ```
+  </Accordion>
+
+  <Accordion title="cp — copy files">
+    Copy files and directories (backed by uutils/coreutils).
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--recursive` | `-r` | Copy directories recursively |
+    | `--verbose` | `-v` | Print each file being copied |
+    | `--force` | `-f` | Overwrite existing destination files |
+    | `--interactive` | `-i` | Prompt before overwriting |
+    | `--no-clobber` | `-n` | Do not overwrite existing files |
+    | `--update` | `-u` | Copy only if source is newer than destination |
+    | `--progress` | `-p` | Show a progress bar |
+    | `--all` | `-a` | Copy hidden files when `*` is used |
+
+    ```nu
+    cp <source...> <destination>
+    ```
+
+    ```nu
+    # Copy a file
+    cp myfile.txt backup/
+
+    # Recursively copy a directory
+    cp -r src_dir/ dest_dir/
+
+    # Copy with progress
+    cp --progress large_file.iso /mnt/
+    ```
+  </Accordion>
+
+  <Accordion title="mv — move or rename files">
+    Move or rename files and directories (backed by uutils/coreutils).
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--force` | `-f` | Overwrite without prompting |
+    | `--verbose` | `-v` | Explain what is being done |
+    | `--progress` | `-p` | Show a progress bar |
+    | `--interactive` | `-i` | Prompt before overwriting |
+    | `--no-clobber` | `-n` | Do not overwrite existing files |
+    | `--update` | `-u` | Move only if source is newer than destination |
+
+    ```nu
+    mv <source...> <destination>
+    ```
+
+    ```nu
+    # Rename a file
+    mv before.txt after.txt
+
+    # Move into a directory
+    mv test.txt my/subdirectory/
+
+    # Move many files at once
+    mv *.txt my/subdirectory/
+    ```
+  </Accordion>
+
+  <Accordion title="mkdir — create directories">
+    Create one or more directories, including any intermediate directories needed (backed by uutils/coreutils).
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--verbose` | `-v` | Print each created directory |
+
+    ```nu
+    mkdir <directories...>
+    ```
+
+    ```nu
+    mkdir foo
+
+    # Create nested directories
+    mkdir foo/bar/baz
+
+    # Create multiple directories
+    mkdir -v foo2 bar2
+    ```
+  </Accordion>
+
+  <Accordion title="glob — expand glob patterns to a list of paths">
+    Expand a glob expression into a list of matching file or directory paths.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--depth` | | Maximum recursion depth |
+    | `--no-dir` | | Exclude directories from results |
+    | `--no-file` | | Exclude files from results |
+    | `--no-symlink` | | Exclude symbolic links from results |
+
+    ```nu
+    glob <pattern>
+    ```
+
+    ```nu
+    # All Rust source files
+    glob **/*.rs
+
+    # Up to 2 directories deep
+    glob **/*.{rs,toml} --depth 2
+
+    # Case-insensitive pattern
+    glob "(?i)c*"
+
+    # Character class: anything not starting with c, C, b, M, or s
+    glob "[!cCbMs]*"
+    ```
+
+    <Note>
+      Use `ls ...(glob <pattern>)` to spread glob results as `ls` arguments.
+    </Note>
+  </Accordion>
+
+  <Accordion title="watch — react to filesystem changes">
+    Watch a path for changes and optionally run a closure on each event. Without a closure, emits a stream of change events.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--debounce` | `-d` | Debounce duration (default: 100ms) |
+    | `--glob` | `-g` | Only watch files matching this glob pattern |
+    | `--quiet` | `-q` | Suppress the initial status message |
+    | `--verbose` | `-v` | Verbose mode |
+
+    ```nu
+    watch <path> [closure]
+    ```
+
+    The closure receives three arguments: `operation`, `path`, and `new_path` (rename only).
+
+    ```nu
+    # Re-run tests on every Rust file change
+    watch . --glob=**/*.rs {|| cargo test }
+
+    # Log all changes as events
+    watch /foo/bar
+    | where operation == Create
+    | each {|e| $"New file: ($e.path)" }
+    | to text
+    | save --append changes.log
+
+    # Print events with a debounce
+    watch /foo/bar --debounce 5min { |op, path| print $"($op) ($path)" }
+    ```
+  </Accordion>
+
+  <Accordion title="du — disk usage">
+    Show disk usage for directories. Returns a table with `path` and `apparent` columns.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--deref` | `-r` | Follow symlinks when calculating size |
+    | `--long` | `-l` | Include underlying files and directories |
+    | `--exclude` | `-x` | Glob pattern for files to exclude |
+    | `--max-depth` | `-d` | Limit recursion depth |
+
+    ```nu
+    du [paths...]
+    ```
+
+    ```nu
+    # Disk usage of the current directory
+    du
+
+    # Disk usage of a specific path
+    du /home/user
+
+    # Limit to 2 levels deep
+    du --max-depth 2
+    ```
+  </Accordion>
+
+  <Accordion title="start — open with the default application">
+    Open a file or URL with the default application for the platform (the equivalent of double-clicking in a file manager).
+
+    ```nu
+    start <path>
+    ```
+
+    ```nu
+    # Open a file with the default text editor
+    start file.txt
+
+    # Open an image with the default viewer
+    start photo.jpg
+
+    # Open the current directory in the file manager
+    start .
+
+    # Open a URL in the default browser
+    start https://www.nushell.sh
+    ```
+  </Accordion>
+
+</AccordionGroup>

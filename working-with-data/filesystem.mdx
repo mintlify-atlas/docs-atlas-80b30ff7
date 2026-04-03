@@ -1,0 +1,335 @@
+---
+title: "Filesystem"
+description: "Navigate directories, read and write files, manage paths, and watch for changes using Nushell's filesystem commands."
+---
+
+Nushell's filesystem commands return structured data. `ls` produces a table, `open` parses known formats automatically, and `glob` returns a list of paths — all values you can filter, sort, and transform with the rest of the pipeline.
+
+---
+
+## Listing files: `ls`
+
+`ls` lists the contents of the current or specified directory as a table with columns `name`, `type`, `size`, and `modified`.
+
+```nu
+# List current directory
+ls
+
+# List a specific path
+ls /usr/local/bin
+
+# Show hidden files
+ls --all
+ls -a
+
+# Full detail (platform-dependent extra columns)
+ls --long
+ls -l
+
+# Glob pattern — list only Rust source files
+ls *.rs
+
+# Show absolute paths
+ls --full-paths
+
+# Show directory disk usage instead of metadata size
+ls --du
+
+# List the directory entry itself, not its contents
+ls --directory src/
+
+# Show MIME type in the type column
+ls --mime-type
+```
+
+`ls` output is a table you can immediately filter and sort:
+
+```nu
+# Only files larger than 100 KB, sorted by size
+ls | where type == file and size > 100kb | sort-by size
+
+# Most recently modified file
+ls | sort-by modified | last
+
+# Find all Markdown files recursively
+glob **/*.md | each {|f| ls $f | first}
+```
+
+---
+
+## Changing directory: `cd`
+
+```nu
+# Change to a directory
+cd ~/projects
+
+# Go back to the previous directory (like `cd -` in bash)
+cd -
+
+# Resolve symlinks before changing (physical mode)
+cd --physical /some/symlinked/path
+```
+
+---
+
+## Opening files: `open`
+
+`open` reads a file and automatically parses it into structured data based on the file extension. Pass `--raw` to get the raw bytes or text instead.
+
+```nu
+# Parse a JSON file into a record
+open config.json
+
+# Parse a TOML file
+open Cargo.toml
+
+# Parse a CSV file into a table
+open data.csv
+
+# Parse a YAML file
+open config.yaml
+
+# Read the raw text content (no parsing)
+open README.md --raw
+
+# Read a binary file
+open image.png --raw
+
+# Open from pipeline input
+"config.json" | open
+```
+
+Because `open` returns structured data, you can use all filter commands directly:
+
+```nu
+# Read a JSON config and extract a nested value
+open config.json | get database.host
+
+# Parse CSV and filter rows
+open users.csv | where age > 30 | select name email
+
+# Read a TOML file and list its top-level keys
+open Cargo.toml | columns
+```
+
+---
+
+## Saving files: `save`
+
+`save` writes pipeline data to a file. It automatically serializes known structured types (records, tables) when the file extension matches a known format.
+
+```nu
+# Save a string to a file
+"hello world" | save greeting.txt
+
+# Save structured data as JSON
+{name: "Alice", score: 42} | save result.json
+
+# Append to an existing file
+"new line" | save --append log.txt
+
+# Force overwrite without prompting
+ls | to csv | save --force output.csv
+
+# Save raw binary data
+0x[DEADBEEF] | save --raw data.bin
+
+# Show a progress bar for large transfers
+open large.bin | save --progress output.bin
+```
+
+<Tip>
+When saving to a path with a recognized extension (`.json`, `.toml`, `.csv`, etc.), Nushell automatically converts the value using the matching `to` command. For example, `{a: 1} | save data.json` is equivalent to `{a: 1} | to json | save --raw data.json`.
+</Tip>
+
+---
+
+## Removing files: `rm`
+
+```nu
+# Remove a file
+rm file.txt
+
+# Remove recursively
+rm -r old_directory/
+
+# Move to trash instead of permanent deletion
+rm --trash file.txt
+
+# Force remove (suppress missing-file error)
+rm --force maybe_missing.txt
+
+# Verbose output
+rm --verbose *.log
+
+# Interactive — prompt for each file
+rm --interactive *.bak
+
+# Remove hidden files when using a glob
+rm --all *.tmp
+```
+
+---
+
+## Copying and moving files
+
+### `cp`
+
+`cp` is backed by the uutils/coreutils implementation.
+
+```nu
+# Copy a file
+cp myfile dir_b
+
+# Recursive copy
+cp -r dir_a dir_b
+
+# Copy with verbose output
+cp --verbose src.txt dst.txt
+
+# Update only (copy when source is newer)
+cp --update source.txt backup.txt
+
+# Preserve file attributes
+cp --preserve [timestamps mode] src.txt dst.txt
+```
+
+### `mv`
+
+```nu
+# Move (rename) a file
+mv old_name.txt new_name.txt
+
+# Move to a directory
+mv file.txt ~/archive/
+```
+
+### `mkdir`
+
+```nu
+# Create a single directory
+mkdir new_dir
+
+# Create nested directories
+mkdir -p deep/nested/path
+```
+
+---
+
+## Finding files with `glob`
+
+`glob` returns a list of paths matching a pattern. It uses the [wax](https://github.com/olson-sean-k/wax) glob library and supports extended patterns beyond shell expansion.
+
+```nu
+# All Rust source files
+glob *.rs
+
+# Recursive search, two levels deep
+glob **/*.{rs,toml} --depth 2
+
+# Case-insensitive pattern
+glob "(?i)readme*"
+
+# Files beginning with uppercase or lowercase C
+glob "[Cc]*"
+
+# Exclude specific directories
+glob **/*.ts --exclude [**/node_modules/** **/.git/**]
+
+# Only files (no directories)
+glob **/*.md --no-dir
+
+# Only directories
+glob */ --no-file
+```
+
+Combine `glob` with other commands to process files in bulk:
+
+```nu
+# Count lines in all Rust files
+glob **/*.rs | each {|f| open $f | lines | length } | math sum
+
+# Find files larger than 1 MB
+glob **/* --no-dir | each {|f| ls $f | first } | where size > 1mb | select name size
+```
+
+---
+
+## Disk usage: `du`
+
+`du` measures the size of directories and files, returning a structured table.
+
+```nu
+# Disk usage of the current directory
+du
+
+# Specific path
+du src/
+
+# Limit recursion depth
+du --max-depth 2
+
+# Exclude patterns
+du --exclude *.log
+
+# Dereference symlinks
+du --deref
+
+# Include file breakdown
+du --long
+```
+
+---
+
+## Watching for changes: `watch`
+
+`watch` monitors a file or directory and runs a closure whenever the filesystem changes.
+
+```nu
+# Rebuild on any change in src/
+watch src/ {|op, path| print $"Changed: ($path) — ($op)" }
+
+# Restart a server script when a file changes
+watch server.nu { nu server.nu }
+```
+
+When called without a closure, `watch` returns a stream of events:
+
+```nu
+# Stream events as a table
+watch ./data
+```
+
+Each event record contains `operation`, `path`, and (for renames) `new_path`.
+
+---
+
+## Practical filesystem pipelines
+
+```nu
+# Find duplicate file names across subdirectories
+glob **/* --no-dir
+| each {|p| path parse $p | get stem }
+| uniq --repeated
+
+# Archive all log files older than 7 days
+ls **/*.log
+| where modified < (date now) - 7day
+| each {|f| cp $f.name archive/ }
+
+# Bulk rename: replace spaces with underscores
+ls | where type == file | each {|f|
+  let new = $f.name | str replace --all ' ' '_'
+  mv $f.name $new
+}
+
+# Show disk usage of top-level directories, sorted
+du --max-depth 1 | sort-by size | reverse
+
+# Count files by extension
+glob **/* --no-dir
+| each {|p| path parse $p | get extension }
+| where $it != ""
+| uniq --count
+| sort-by count --reverse
+```

@@ -1,97 +1,76 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Nushell — A new type of shell"
+description: "A modern, cross-platform shell that treats data as structured values, enabling powerful pipelines, rich scripting, and functional data manipulation."
 ---
 
-## Setting up
+Nushell is a shell built for the modern era. Instead of passing raw text between commands, Nu treats every value as structured data — numbers, strings, lists, records, and tables — so you can query, filter, and transform data the same way across every command and every platform.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install Nushell on Windows, macOS, or Linux in minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Write your first pipeline and explore Nu's structured data model.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Core Concepts" icon="lightbulb" href="/concepts/data-types">
+    Understand types, pipelines, variables, and operators.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Command Reference" icon="terminal" href="/commands/index">
+    Browse all built-in commands with flags and examples.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Why Nushell?
 
-Everything you need to create world-class documentation.
+Traditional shells treat everything as text. Nushell treats everything as **data**. When you run `ls`, you get back a table you can filter, sort, and select from — not a string you have to parse with `awk` or `grep`.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={2}>
+  <Card title="Structured pipelines" icon="arrows-split-up-and-left" href="/concepts/pipelines">
+    Pipe typed values — not raw text — between commands.
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Rich data types" icon="table" href="/concepts/data-types">
+    Integers, strings, lists, records, tables, durations, and more.
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Cross-platform" icon="globe" href="/installation">
+    First-class support for Windows, macOS, and Linux.
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
+  <Card title="Plugin system" icon="plug" href="/plugins/overview">
+    Extend Nushell with custom commands written in any language.
   </Card>
-</Columns>
+  <Card title="Powerful scripting" icon="code" href="/scripting/defining-commands">
+    Define commands, closures, modules, overlays, and more.
+  </Card>
+  <Card title="Multi-format I/O" icon="file-import" href="/working-with-data/data-formats">
+    Read and write JSON, CSV, TOML, YAML, XML, and NUON natively.
+  </Card>
+</CardGroup>
 
-## Need inspiration?
+## Get started in 3 steps
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Steps>
+  <Step title="Install Nushell">
+    ```bash
+    # macOS / Linux
+    brew install nushell
+
+    # Windows
+    winget install nushell
+    ```
+  </Step>
+  <Step title="Launch the shell">
+    ```bash
+    nu
+    ```
+    You'll see the Nu prompt. Type `version` to confirm the installation.
+  </Step>
+  <Step title="Run your first pipeline">
+    ```nu
+    ls | where type == "dir" | sort-by modified --reverse
+    ```
+    You'll get back a sorted table of directories — no `awk`, no `grep`, no parsing.
+  </Step>
+</Steps>
+
+<Tip>
+  The [Command Reference](/commands/index) lists every built-in command with its flags and examples. Use it as a quick lookup when you're exploring what Nu can do.
+</Tip>

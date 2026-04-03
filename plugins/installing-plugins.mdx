@@ -1,0 +1,122 @@
+---
+title: "Installing plugins"
+description: "Register a plugin binary with Nu and manage your installed plugins."
+---
+
+A plugin is an executable file. Installing one is a two-step process: get the binary onto your system, then register it with Nu using `plugin add`.
+
+## Install a plugin
+
+<Steps>
+  <Step title="Obtain the binary">
+    Build or download the plugin binary. For example, to build `nu_plugin_gstat` from the Nushell source tree:
+
+    ```nu
+    cargo build --release -p nu_plugin_gstat
+    ```
+
+    The binary will be at `target/release/nu_plugin_gstat` (or `nu_plugin_gstat.exe` on Windows).
+
+    <Tip>
+      Community plugins can be found in the [awesome-nu](https://github.com/nushell/awesome-nu) repository, which lists plugins for everything from file format parsing to system monitoring.
+    </Tip>
+  </Step>
+
+  <Step title="Register the plugin with Nu">
+    Run `plugin add` with the path to the binary. Nu will execute the binary to read its signatures and record them in the plugin registry file:
+
+    ```nu
+    plugin add ~/.cargo/bin/nu_plugin_gstat
+    ```
+
+    You can use any path — absolute, relative, or a file on `$PATH`.
+
+    <Note>
+      The binary must follow the `nu_plugin_*` naming convention. If the file is not named correctly, Nu will refuse to register it.
+    </Note>
+  </Step>
+
+  <Step title="Restart Nu (or use plugin use)">
+    Newly registered plugins are not available in the current shell session. Either restart Nu, or explicitly load the plugin without restarting:
+
+    ```nu
+    plugin use gstat
+    ```
+
+    `plugin use` reads the registry entry for the named plugin and makes its commands available immediately.
+  </Step>
+
+  <Step title="Use the plugin commands">
+    The plugin's commands are now available as regular Nu commands:
+
+    ```nu
+    gstat
+    ```
+  </Step>
+</Steps>
+
+## Managing installed plugins
+
+### List registered plugins
+
+```nu
+plugin list
+```
+
+This shows each registered plugin, its version, the path to its binary, and whether it is currently running.
+
+### Remove a plugin
+
+```nu
+plugin rm gstat
+```
+
+This removes the plugin from the registry. The binary itself is not deleted.
+
+### Stop a running plugin
+
+Plugins that have been started by Nu run as background processes. To stop a running plugin without removing its registration:
+
+```nu
+plugin stop inc
+```
+
+This sends a stop signal to the running plugin process. The plugin remains in the registry and will be started again the next time one of its commands is called.
+
+### Reload a plugin after updating the binary
+
+If you replace the binary with a newer version, re-run `plugin add` with the same path. Nu will update the stored signatures:
+
+```nu
+plugin add ~/.cargo/bin/nu_plugin_gstat
+```
+
+Then restart Nu or run `plugin use gstat` to pick up the changes.
+
+## The plugin registry file
+
+Nu records plugin registrations in a registry file, by default located at:
+
+```
+~/.config/nushell/plugin.msgpackz
+```
+
+This file is read on startup to restore all registered plugins. It is a MsgPack-encoded file that stores the binary path, version, and command signatures for every registered plugin.
+
+<Warning>
+  Do not edit the registry file by hand. Use `plugin add` and `plugin rm` to manage it.
+</Warning>
+
+You can check where Nu is reading the registry from with:
+
+```nu
+$nu.plugin-path
+```
+
+## Serialization format
+
+By default, plugins communicate using the `MsgPackSerializer`. If a plugin was compiled to use `JsonSerializer` instead (see its `main.rs`), Nu will detect this automatically — the binary announces its encoding before any protocol messages are exchanged.
+
+## Finding community plugins
+
+The [awesome-nu](https://github.com/nushell/awesome-nu) repository maintains a curated list of community-built plugins. Many are available as pre-compiled binaries on their GitHub releases pages, or can be installed with `cargo install`.

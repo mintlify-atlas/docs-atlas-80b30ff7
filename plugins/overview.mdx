@@ -1,0 +1,85 @@
+---
+title: "Plugins"
+description: "Extend Nushell with external binaries that add new commands and data types to the shell."
+---
+
+Plugins are standalone executables that Nushell discovers at startup and communicates with over a well-defined protocol. They are the primary way to add commands that are not part of Nu's core, from file format parsers to specialized data tools.
+
+## How plugins work
+
+When you run a plugin command, Nu launches the plugin binary (or reuses a running instance), sends a structured message describing the call, and receives a structured response. The plugin process is separate from Nu itself — it communicates back over stdin/stdout using a message-framing protocol.
+
+The lifecycle has three phases:
+
+1. **Registration** — `plugin add` runs the binary and asks it for its command signatures. Nu records those signatures in the plugin registry file.
+2. **Loading** — on startup (or via `plugin use`), Nu reads the registry and makes the plugin's commands available.
+3. **Execution** — when you run a plugin command, Nu serializes the call and input, spawns the plugin if it is not already running, and deserializes the response.
+
+## Communication protocol
+
+Plugins accept `PluginInput` messages and respond with `PluginOutput` messages. The wire format is length-prefixed and uses one of two serialization schemes:
+
+| Serializer | Description |
+|---|---|
+| `MsgPackSerializer` | Compact binary format. Recommended for production use. |
+| `JsonSerializer` | Human-readable JSON. Useful when debugging a plugin. |
+
+The first byte(s) sent to the plugin declare which encoding was chosen, so Nu and the plugin always agree on the format. The plugin announces its choice at startup — see `serve_plugin()` in the [writing guide](/plugins/writing-plugins).
+
+Communication modes:
+
+- **`--stdio`** — default; plugin reads from stdin and writes to stdout.
+- **`--local-socket`** — optional; uses a Unix or Windows named socket for lower overhead (requires the `local-socket` Cargo feature).
+
+<Note>
+Plugin binaries must not use stdin or stdout for any other purpose when running in `--stdio` mode. Use stderr for diagnostic output.
+</Note>
+
+## Naming convention
+
+Plugin binaries must be named with the prefix `nu_plugin_`:
+
+```
+nu_plugin_gstat
+nu_plugin_query
+nu_plugin_formats
+```
+
+Nu strips the prefix to derive the plugin's internal name. A binary named `nu_plugin_gstat` becomes the plugin named `gstat`, and its commands are registered under that namespace.
+
+## Plugin types
+
+### Simple (value-based) commands
+
+Implement `SimplePluginCommand`. The input pipeline is fully collected into a single `Value` before your `run()` method is called. This is the right choice for most commands.
+
+### Streaming commands
+
+Implement `PluginCommand` directly. The `run()` method receives and returns `PipelineData`, which can carry a lazy stream. Use this when processing large lists or byte streams where you want to avoid buffering everything into memory.
+
+A single plugin can expose both simple and streaming commands by registering multiple command structs.
+
+## Built-in plugins
+
+The Nushell repository ships several plugins in `crates/`:
+
+| Plugin | Description |
+|---|---|
+| `nu_plugin_inc` | Increment integers and semantic version strings |
+| `nu_plugin_formats` | Parse `eml`, `ics`, `ini`, `plist`, `vcf` file formats |
+| `nu_plugin_gstat` | Display git repository status as structured data |
+| `nu_plugin_polars` | DataFrame operations powered by Polars |
+| `nu_plugin_query` | Query JSON, HTML, and XML with `jq`-style expressions |
+
+These are not compiled into `nu` itself — you install them the same way you install any other plugin.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Installing plugins" icon="download" href="/plugins/installing-plugins">
+    Register a plugin binary and make its commands available in Nu.
+  </Card>
+  <Card title="Writing plugins" icon="code" href="/plugins/writing-plugins">
+    Build a plugin in Rust using the `nu-plugin` crate.
+  </Card>
+</CardGroup>

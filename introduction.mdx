@@ -1,0 +1,164 @@
+---
+title: "Introduction"
+description: "What Nushell is, how it differs from traditional shells, and why structured data changes everything."
+---
+
+Nushell (Nu) is a modern, cross-platform shell that treats data as structured values rather than raw text. Instead of piping strings between commands and parsing them with `awk`, `sed`, or `grep`, every Nu command inputs and outputs typed values: integers, strings, lists, records, tables, durations, file sizes, and more.
+
+Nu draws inspiration from PowerShell's structured pipeline model, functional programming languages, and modern CLI tooling — while running natively on Windows, macOS, and Linux.
+
+## How Nu differs from bash, zsh, and fish
+
+In a traditional Unix shell, the output of every command is a stream of bytes. Tools like `ls`, `ps`, and `cat` write text to stdout, and composing them requires text parsing:
+
+```bash
+# bash: parse ls output with awk to get just directories
+ls -la | awk '$1 ~ /^d/'
+```
+
+In Nushell, `ls` returns a structured table. You filter it with typed comparisons, no parsing required:
+
+```nu
+ls | where type == "dir"
+```
+
+The difference is not just syntax — it is a fundamentally different data model. Nu knows that `size` is a file size, `modified` is a datetime, and `type` is a string. You can sort, filter, group, and aggregate on those columns the same way you would in a query language.
+
+<CardGroup cols={2}>
+  <Card title="Structured pipelines" icon="arrows-split-up-and-left" href="/concepts/pipelines">
+    Pipe typed values between commands — not raw text strings.
+  </Card>
+  <Card title="Rich data types" icon="table" href="/concepts/data-types">
+    First-class support for integers, lists, records, tables, durations, and more.
+  </Card>
+  <Card title="Cross-platform" icon="globe" href="/installation">
+    First-class support for Windows, macOS, and Linux with the same commands everywhere.
+  </Card>
+  <Card title="Plugin system" icon="plug" href="/plugins/overview">
+    Extend Nu with plugins that integrate naturally into the structured data model.
+  </Card>
+  <Card title="Powerful scripting" icon="code" href="/scripting/defining-commands">
+    Define custom commands, closures, modules, and overlays.
+  </Card>
+  <Card title="Multi-format I/O" icon="file-import" href="/working-with-data/data-formats">
+    Open and write JSON, CSV, TOML, YAML, XML, and NUON natively.
+  </Card>
+</CardGroup>
+
+## The structured data philosophy
+
+Nu's core insight is that files, processes, network responses, and environment state all have **structure** — and that structure should be first-class in the shell.
+
+Rather than thinking of files and data as raw streams of text, Nu looks at each input as something with structure. For example, when you list the contents of a directory, what you get back is a table of rows, where each row represents an item in that directory. These values can be piped through a series of steps, in a series of commands called a *pipeline*.
+
+Data in Nu is either **structured** (records, tables, lists) or **unstructured** (raw bytes, plain text). When Nu recognizes a format — TOML, JSON, CSV, and others — it parses it automatically into structured data you can work with immediately.
+
+Nu also treats data **functionally**: rather than mutating state in place, pipelines load, transform, and output data without side effects. This makes pipelines easier to reason about and compose.
+
+## Pipelines
+
+In Unix, it is common to pipe between commands to split a sophisticated command over multiple steps. Nu takes this a step further and builds heavily on the idea of pipelines.
+
+Commands in Nu fit into one of three categories:
+
+- **Producers** — commands that generate a stream (e.g., `ls`, `ps`, `open`)
+- **Filters** — commands that transform a stream (e.g., `where`, `select`, `sort-by`)
+- **Consumers** — commands that render or collect output (e.g., `table`, `save`, `print`)
+
+Commands are separated by the pipe symbol (`|`) to denote a pipeline flowing left to right.
+
+```nu
+ls | where type == "dir" | table
+# => ╭────┬──────────┬──────┬─────────┬───────────────╮
+# => │ #  │   name   │ type │  size   │   modified    │
+# => ├────┼──────────┼──────┼─────────┼───────────────┤
+# => │  0 │ .cargo   │ dir  │     0 B │ 9 minutes ago │
+# => │  1 │ assets   │ dir  │     0 B │ 2 weeks ago   │
+# => │  2 │ crates   │ dir  │ 4.0 KiB │ 2 weeks ago   │
+# => │  3 │ docker   │ dir  │     0 B │ 2 weeks ago   │
+# => │  4 │ docs     │ dir  │     0 B │ 2 weeks ago   │
+# => │  5 │ src      │ dir  │ 4.0 KiB │ 2 weeks ago   │
+# => ╰────┴──────────┴──────┴─────────┴───────────────╯
+```
+
+Because most of the time you will want to see the output of a pipeline, `table` is assumed. The above is equivalent to:
+
+```nu
+ls | where type == "dir"
+```
+
+The same `where` filter works identically on process output:
+
+```nu
+ps | where cpu > 0
+# => ╭───┬───────┬───────────┬───────┬───────────┬───────────╮
+# => │ # │  pid  │   name    │  cpu  │    mem    │  virtual  │
+# => ├───┼───────┼───────────┼───────┼───────────┼───────────┤
+# => │ 0 │  2240 │ Slack.exe │ 16.40 │ 178.3 MiB │ 232.6 MiB │
+# => │ 1 │ 16948 │ Slack.exe │ 16.32 │ 205.0 MiB │ 197.9 MiB │
+# => │ 2 │ 17700 │ nu.exe    │  3.77 │  26.1 MiB │   8.8 MiB │
+# => ╰───┴───────┴───────────┴───────┴───────────┴───────────╯
+```
+
+Being able to use the same commands and compose them differently is central to Nu's philosophy.
+
+## Opening structured files
+
+Nu can load file and URL contents as raw text or structured data when it recognizes the format. For example, you can load a `.toml` file as structured data and explore it:
+
+```nu
+open Cargo.toml
+# => ╭──────────────────┬────────────────────╮
+# => │ bin              │ [table 1 row]      │
+# => │ dependencies     │ {record 25 fields} │
+# => │ dev-dependencies │ {record 8 fields}  │
+# => │ features         │ {record 10 fields} │
+# => │ package          │ {record 13 fields} │
+# => ╰──────────────────┴────────────────────╯
+```
+
+Pipe into `get` to extract a field by name:
+
+```nu
+open Cargo.toml | get package
+# => ╭───────────────┬────────────────────────────────────╮
+# => │ authors       │ [list 1 item]                      │
+# => │ default-run   │ nu                                 │
+# => │ description   │ A new type of shell                │
+# => │ documentation │ https://www.nushell.sh/book/       │
+# => │ edition       │ 2018                               │
+# => │ homepage      │ https://www.nushell.sh             │
+# => │ license       │ MIT                                │
+# => │ name          │ nu                                 │
+# => │ repository    │ https://github.com/nushell/nushell │
+# => │ version       │ 0.72.0                             │
+# => ╰───────────────┴────────────────────────────────────╯
+```
+
+Drill down further with dot-path syntax:
+
+```nu
+open Cargo.toml | get package.version
+# => 0.72.0
+```
+
+## Design goals
+
+Nu adheres closely to a set of goals that define its design:
+
+- **Cross-platform first** — commands and techniques work across Windows, macOS, and Linux.
+- **Compatible with existing tooling** — Nu ensures compatibility with platform-specific executables.
+- **Structured by default** — Nu views data as either structured or unstructured, like PowerShell.
+- **Functionally oriented** — pipelines act as a means to load, change, and save data without mutable state.
+- **Modern usability** — the workflow and tools reflect current expectations for developer experience.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Install Nushell" icon="download" href="/installation">
+    Get Nu running on your system in minutes.
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Build your first pipelines and explore the structured data model hands-on.
+  </Card>
+</CardGroup>

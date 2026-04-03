@@ -1,0 +1,525 @@
+---
+title: "Filters"
+description: "Commands for querying, transforming, and reshaping structured data in Nushell pipelines."
+---
+
+Filter commands operate on lists, tables, and ranges. They are the primary tools for working with structured data in pipelines.
+
+<AccordionGroup>
+
+  <Accordion title="where — filter rows by condition">
+    Filter values of an input list or table based on a condition. Accepts either a **row condition** (shorthand syntax) or a **closure**.
+
+    ```nu
+    where <condition>
+    ```
+
+    With a row condition, field names on the left-hand side are automatically expanded to `$it.<field>`:
+
+    ```nu
+    # List only files larger than 2 KB
+    ls | where size > 2kb
+
+    # List only directories
+    ls | where type == dir
+
+    # Filter with regex
+    ls | where name =~ "(?i)readme"
+
+    # Filter a plain list
+    [1 2 3 4 5] | where $it > 2
+    ```
+
+    Pass a stored closure with `$cond`:
+
+    ```nu
+    let cond = {|x| $x.a > 1}
+    [{a: 1} {a: 2}] | where $cond
+    ```
+
+    <Note>
+      `where` is a keyword command. Row conditions cannot be stored in a variable — use a closure instead when you need that.
+    </Note>
+  </Accordion>
+
+  <Accordion title="filter — filter with a closure predicate">
+    Filter values based on a predicate closure. Functionally equivalent to `where` when using a closure; row condition syntax is not supported.
+
+    ```nu
+    filter <closure>
+    ```
+
+    ```nu
+    [1 2] | filter {|x| $x > 1}
+
+    [{a: 1} {a: 2}] | filter {|x| $x.a > 1}
+
+    # Filter a range
+    9..13 | filter {|el| $el mod 2 != 0}
+    ```
+
+    <Note>
+      `filter` is deprecated as of 0.105.0. Use `where` with a closure variable instead.
+    </Note>
+  </Accordion>
+
+  <Accordion title="select — keep specific columns">
+    Select only the given columns or rows from a table, list, or record. Unlike `get`, `select` preserves the outer structure (a table in, a table out).
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--optional` | `-o` | Return `null` for missing columns instead of erroring |
+    | `--ignore-case` | | Match column names case-insensitively |
+
+    ```nu
+    select <columns...>
+    ```
+
+    ```nu
+    # Keep one column
+    ls | select name
+
+    # Keep multiple columns
+    [[name type size]; [Cargo.toml toml 1kb] [Cargo.lock toml 2kb]] | select name type
+
+    # Select specific rows by index
+    ls | select 0 1 2 3
+
+    # Optional: return null for missing values
+    [{a: a0 b: b0} {b: b1}] | select -o a
+
+    # Spread a variable list of columns
+    let cols = [name type]
+    ls | select ...$cols
+    ```
+  </Accordion>
+
+  <Accordion title="get — extract a value by cell path">
+    Extract data from a list, table, or record using a **cell path**. Returns the value (not a filtered structure).
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--optional` | `-o` | Return `null` for missing path members |
+    | `--ignore-case` | | Case-insensitive path matching |
+
+    ```nu
+    get <cell_path> [additional_paths...]
+    ```
+
+    ```nu
+    # Get an item from a list by index
+    [0 1 2] | get 1   # → 1
+
+    # Get a column as a list
+    [{A: A0}] | get A  # → [A0]
+
+    # Get a nested value
+    ls | get name.2
+
+    # Get a cell at row 0, column A
+    [{A: A0}] | get 0.A   # → A0
+
+    # Optional access: append ? to path members
+    [{A: A0 B: B0} {B: B1}] | get A?
+
+    # Multiple paths return a list
+    $env | get --ignore-case home path
+    ```
+  </Accordion>
+
+  <Accordion title="each — map a closure over a list">
+    Run a closure on each element of the input, producing a new list.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--keep-empty` | `-k` | Keep `null` results in the output |
+    | `--flatten` | `-f` | Flatten streamed output rather than collecting per-item |
+
+    ```nu
+    each <closure>
+    ```
+
+    ```nu
+    # Double each number
+    [1 2 3] | each {|e| 2 * $e }   # → [2, 4, 6]
+
+    # Convert record values to strings
+    {major: 2, minor: 1, patch: 4} | values | each {|| into string }
+
+    # Null results are dropped by default (filter-map behavior)
+    [1 2 3 2] | each {|e| if $e == 2 { "two" } }  # → ["two", "two"]
+
+    # Keep nulls
+    [1 2 3] | each --keep-empty {|e| if $e == 2 { "found 2!" } }
+    ```
+
+    <Tip>
+      Use `par-each` for parallel execution when order doesn't matter and the closure is CPU-intensive.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="par-each — parallel map">
+    Run a closure on each element in parallel using multiple threads. Output order may differ from input order unless `--keep-order` is used.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--threads` | `-t` | Number of threads to use |
+    | `--keep-order` | `-k` | Preserve input order in the output |
+
+    ```nu
+    par-each <closure>
+    ```
+
+    ```nu
+    # Multiply numbers in parallel (order not guaranteed)
+    [1 2 3] | par-each {|e| $e * 2 }
+
+    # Preserve order
+    [1 2 3] | par-each --keep-order {|e| $e * 2 }  # → [2, 4, 6]
+
+    # Sort afterward if needed
+    [foo bar baz] | par-each {|e| $e + '!' } | sort
+    ```
+  </Accordion>
+
+  <Accordion title="sort-by — sort by column or closure">
+    Sort a list or table by one or more cell paths or closures.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--reverse` | `-r` | Sort in descending order |
+    | `--ignore-case` | `-i` | Case-insensitive string comparison |
+    | `--natural` | `-n` | Natural sort for alphanumeric strings (1, 9, 10, 99…) |
+    | `--custom` | `-c` | Closures act as comparators rather than key extractors |
+
+    ```nu
+    sort-by <comparator...>
+    ```
+
+    ```nu
+    # Sort files by modification time
+    ls | sort-by modified
+
+    # Sort descending, case-insensitive
+    ls | sort-by name --ignore-case --reverse
+
+    # Sort a table by a column
+    [[fruit count]; [apple 9] [pear 3] [orange 7]] | sort-by fruit --reverse
+
+    # Sort by a nested value
+    [[name info]; [Cairo {founded: 969}] [Kyoto {founded: 794}]] | sort-by info.founded
+
+    # Sort with a custom comparator closure
+    [7 3 2 8 4] | sort-by -c {|a, b| $a < $b}
+    ```
+  </Accordion>
+
+  <Accordion title="group-by — group items into a record">
+    Split a list or table into groups and return a record whose keys are the group names.
+
+    **Flags**
+
+    | Flag | Description |
+    |------|-------------|
+    | `--to-table` | Return a table with `group` and `items` columns instead of a record |
+    | `--prune` | Remove the grouped-by column from each item |
+
+    ```nu
+    group-by [grouper...]
+    ```
+
+    ```nu
+    # Group files by type
+    ls | group-by type
+
+    # Group by a closure
+    [foo.txt bar.csv baz.txt] | group-by { path parse | get extension }
+
+    # Group by multiple columns
+    [[name lang year]; [andres rb "2019"] [jt rs "2019"] [storm rs "2021"]]
+    | group-by lang year
+
+    # Return a table instead of a record
+    ['1' '3' '1' '2'] | group-by --to-table
+    ```
+  </Accordion>
+
+  <Accordion title="uniq — deduplicate a list">
+    Return the distinct values in the input, preserving the first occurrence order.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--count` | `-c` | Return a `{value, count}` table |
+    | `--repeated` | `-d` | Return only values that appear more than once |
+    | `--unique` | `-u` | Return only values that appear exactly once |
+    | `--ignore-case` | `-i` | Case-insensitive comparison |
+
+    ```nu
+    [2 3 3 4] | uniq         # → [2, 3, 4]
+    [1 2 2] | uniq -d        # → [2]
+    [1 2 2] | uniq --unique  # → [1]
+    [1 2 2] | uniq --count   # → [{value: 1, count: 1} {value: 2, count: 2}]
+    ['hello' 'Hello'] | uniq --ignore-case  # → ["hello"]
+    ```
+  </Accordion>
+
+  <Accordion title="uniq-by — deduplicate a table by column">
+    Return distinct rows from a table, using the specified column(s) to determine uniqueness.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--count` | `-c` | Include a count column |
+    | `--keep-last` | `-l` | Keep the last occurrence instead of the first |
+    | `--repeated` | `-d` | Return rows that occur more than once |
+    | `--unique` | `-u` | Return rows that occur exactly once |
+    | `--ignore-case` | `-i` | Case-insensitive comparison |
+
+    ```nu
+    uniq-by <columns...>
+    ```
+
+    ```nu
+    [[a b]; [1 2] [1 3] [2 4]] | uniq-by a
+    ```
+  </Accordion>
+
+  <Accordion title="flatten — flatten nested lists or tables">
+    Extract nested values to produce a flat list or table.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--all` | `-a` | Flatten one level out from inner tables |
+
+    ```nu
+    flatten [columns...]
+    ```
+
+    ```nu
+    # Flatten a list of lists
+    [[N u s h e l l]] | flatten  # → ["N", "u", "s", "h", "e", "l", "l"]
+
+    # Flatten a specific column
+    { a: b, d: [1 2 3], e: [4 3] } | flatten d --all
+    ```
+  </Accordion>
+
+  <Accordion title="reduce — fold a list to a single value">
+    Aggregate a list from left to right using an accumulator closure.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--fold` | `-f` | Provide an initial accumulator value |
+
+    ```nu
+    reduce <closure>
+    ```
+
+    ```nu
+    # Sum a list (same as math sum)
+    [1 2 3 4] | reduce {|it, acc| $it + $acc }  # → 10
+
+    # Sum with a starting value
+    [1 2 3 4] | reduce --fold 10 {|it, acc| $acc + $it }  # → 20
+
+    # Merge multiple records
+    [{a: 1} {b: 2} {c: 3}] | reduce {|it| merge $it }
+    # → {a: 1, b: 2, c: 3}
+    ```
+  </Accordion>
+
+  <Accordion title="find — search for terms in input">
+    Search for terms, values, or a regex pattern in the input data.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--regex` | `-r` | Match using a regular expression |
+    | `--ignore-case` | `-i` | Case-insensitive search |
+    | `--multiline` | `-m` | Don't split multi-line strings |
+    | `--dotall` | `-s` | Allow `.` to match newlines |
+    | `--columns` | `-c` | Column names to search |
+    | `--invert` | `-v` | Return non-matching values |
+    | `--no-highlight` | `-n` | Disable ANSI highlighting of matches |
+
+    ```nu
+    find [terms...]
+    ```
+
+    ```nu
+    # Search files for multiple terms
+    ls | find toml md sh
+
+    # Regex search
+    [abc odb arc abf] | find --regex "b."
+
+    # Case-insensitive invert
+    ls | find --ignore-case --invert ".rs"
+    ```
+  </Accordion>
+
+  <Accordion title="first — return the first N elements">
+    Return only the first element, or first N elements, of a list, table, or binary.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--strict` | `-s` | Error if the input is empty |
+
+    ```nu
+    first [rows]
+    ```
+
+    ```nu
+    [1 2 3] | first      # → 1
+    [1 2 3] | first 2    # → [1, 2]
+    1..3 | first         # → 1
+    ```
+  </Accordion>
+
+  <Accordion title="last — return the last N elements">
+    Return only the last element, or last N elements, of a list, table, or binary.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--strict` | `-s` | Error if the input is empty |
+
+    ```nu
+    last [rows]
+    ```
+
+    ```nu
+    [1 2 3] | last      # → 3
+    [1 2 3] | last 2    # → [2, 3]
+    1..3 | last         # → 3
+    ```
+  </Accordion>
+
+  <Accordion title="length — count items">
+    Count the number of items in a list, rows in a table, or bytes in binary data.
+
+    ```nu
+    [1 2 3 4 5] | length       # → 5
+    [{a:1} {a:2}] | length     # → 2
+    0x[01 02] | length         # → 2
+    null | length              # → 0
+    ```
+  </Accordion>
+
+  <Accordion title="append — add items to the end">
+    Append a value, list, or table to the end of the pipeline input.
+
+    ```nu
+    append <row>
+    ```
+
+    ```nu
+    [0 1 2 3] | append 4         # → [0, 1, 2, 3, 4]
+    [0 1] | append [2 3 4]       # → [0, 1, 2, 3, 4]
+    ```
+
+    <Note>
+      `append` unwraps lists. To append a list as a single item, wrap it: `append [$val]`.
+    </Note>
+  </Accordion>
+
+  <Accordion title="prepend — add items to the front">
+    Prepend a value, list, or table to the beginning of the pipeline input.
+
+    ```nu
+    prepend <row>
+    ```
+
+    ```nu
+    [1 2 3 4] | prepend 0        # → [0, 1, 2, 3, 4]
+    [2 3 4] | prepend [0 1]      # → [0, 1, 2, 3, 4]
+    ```
+  </Accordion>
+
+  <Accordion title="reverse — reverse a list or table">
+    Reverse the order of elements in a list or table.
+
+    ```nu
+    [0 1 2 3] | reverse          # → [3, 2, 1, 0]
+    [{a: 1} {a: 2}] | reverse    # → [{a: 2}, {a: 1}]
+    ```
+  </Accordion>
+
+  <Accordion title="rename — rename columns">
+    Create a new table or record with renamed columns.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--column` | `-c` | A record mapping old names to new names |
+    | `--block` | `-b` | A closure applied to each column name |
+
+    ```nu
+    rename [new_names...]
+    ```
+
+    ```nu
+    # Rename all columns positionally
+    [[a b c]; [1 2 3]] | rename eggs ham bacon
+
+    # Rename a specific column
+    [[a b c]; [1 2 3]] | rename --column { a: ham }
+
+    # Rename using a closure
+    {abc: 1, bbc: 2} | rename --block {str replace --all 'b' 'z'}
+    # → {azc: 1, zzc: 2}
+    ```
+  </Accordion>
+
+  <Accordion title="transpose — pivot rows and columns">
+    Transpose a table so rows become columns and columns become rows.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--header-row` | `-r` | Use the first column as the header row |
+    | `--ignore-titles` | `-i` | Don't transpose column names into values |
+    | `--as-record` | `-d` | Return a record if the result has one row |
+    | `--keep-last` | `-l` | Keep the last value on repeated header keys |
+    | `--keep-all` | `-a` | Keep all values on repeated header keys |
+
+    ```nu
+    transpose [column_names...]
+    ```
+
+    ```nu
+    # Default (columns become column0, column1…)
+    [[c1 c2]; [1 2]] | transpose
+
+    # Provide column names
+    [[c1 c2]; [1 2]] | transpose key val
+
+    # Pivot a record to a key-value table
+    {a: 1, b: 2} | transpose key value
+    ```
+  </Accordion>
+
+</AccordionGroup>

@@ -1,0 +1,306 @@
+---
+title: "Strings and text"
+description: "Commands for inspecting, transforming, splitting, parsing, and formatting strings in Nushell."
+---
+
+Nushell treats strings as first-class values that flow through pipelines. The `str` family of commands, together with `split`, `parse`, `format`, and `ansi`, gives you precise control over text at every stage.
+
+---
+
+## Inspecting strings
+
+### `str length`
+
+Returns the byte length of a string by default. Use `--grapheme-clusters` to count visible characters, or `--chars` to count Unicode scalar values.
+
+```nu
+'hello' | str length
+# => 5
+
+# Grapheme clusters (emoji and multi-codepoint chars count as 1)
+'🇯🇵ほげ ふが ぴよ' | str length --grapheme-clusters
+# => 9
+
+# Multiple strings at once
+['hi' 'there'] | str length
+# => [2, 5]
+
+# Chars (Unicode scalar values)
+'hällo' | str length --chars
+# => 5
+```
+
+### `str contains`
+
+Tests whether a string contains a substring. Works on strings, lists, tables, and records.
+
+```nu
+'my_library.rb' | str contains '.rb'
+# => true
+
+# Case-insensitive
+'my_library.rb' | str contains --ignore-case '.RB'
+# => true
+
+# Against a list
+[one two three] | str contains o
+# => [true, true, false]
+
+# Against a table column
+[[ColA ColB]; [test 100]] | str contains --ignore-case 'E' ColA
+```
+
+---
+
+## Case conversion
+
+### `str upcase` / `str downcase`
+
+```nu
+'hello world' | str upcase
+# => "HELLO WORLD"
+
+'HELLO WORLD' | str downcase
+# => "hello world"
+
+# Apply to a column in a table
+[[name]; [Alice] [Bob]] | str upcase name
+```
+
+### `str capitalize`
+
+Capitalizes the first character of each string.
+
+```nu
+'hello world' | str capitalize
+```
+
+---
+
+## Trimming
+
+### `str trim`
+
+Removes leading and trailing whitespace by default. Use `--char` to strip a specific character, `--left` or `--right` to trim only one side.
+
+```nu
+'  hello  ' | str trim
+# => "hello"
+
+# Trim a specific character
+'***hello***' | str trim --char '*'
+# => "hello"
+
+# Trim only from the left
+'  hello  ' | str trim --left
+# => "hello  "
+
+# Trim a table column
+[[name]; ['  Alice  ']] | str trim name
+```
+
+---
+
+## Finding and replacing
+
+### `str replace`
+
+Replaces the first occurrence of a pattern. Use `--all` for all occurrences, `--regex` for regular expressions, and pass a closure to generate the replacement dynamically.
+
+```nu
+# Replace a literal substring
+'abc abc abc' | str replace --all 'b' 'z'
+# => "azc azc azc"
+
+# Regex replace with capture groups
+'my_library.rb' | str replace -r '(.+).rb' '$1.nu'
+# => "my_library.nu"
+
+# Named capture groups
+'hello=world' | str replace -r '(?<key>.*)=(?<val>.*)' '$key -> $val'
+
+# Multiline regex — match at line boundaries
+"123. one\n124. another\n" | str replace --all --multiline '^[0-9]+\. ' ''
+# => "one\nanother\n"
+
+# Closure replacement (process each match)
+'string: \"abc\"' | str replace -a -r '\\(.)' {|char| if $char == "n" { "\n" } else { $char } }
+```
+
+---
+
+## Joining strings
+
+### `str join`
+
+Concatenates a list of values into a single string, with an optional separator.
+
+```nu
+['nu', 'shell'] | str join
+# => "nushell"
+
+['nu', 'shell'] | str join '-'
+# => "nu-shell"
+
+# Works with any list values (they are converted to strings)
+[1 2 3] | str join ', '
+# => "1, 2, 3"
+```
+
+---
+
+## Splitting strings
+
+### `split row`
+
+Splits a string into a list of rows at every occurrence of a separator.
+
+```nu
+'a--b--c' | split row '--'
+# => ["a", "b", "c"]
+
+# Limit the number of splits
+'a:b:c:d' | split row ':' --number 2
+# => ["a", "b:c:d"]
+
+# Use regex as separator
+'hello   world' | split row --regex '\s+'
+# => ["hello", "world"]
+```
+
+### `split column`
+
+Splits a string into columns. Useful when each row of input represents delimited data.
+
+```nu
+'a,b,c' | split column ','
+# => table with columns column1, column2, column3
+
+# Name the columns explicitly
+'a,b,c' | split column ',' first second third
+```
+
+### `split chars`
+
+Splits a string into individual characters.
+
+```nu
+'hello' | split chars
+# => ["h", "e", "l", "l", "o"]
+```
+
+---
+
+## Pattern extraction with `parse`
+
+`parse` extracts structured data from a string using either a simple `{named}` placeholder pattern or a full regular expression.
+
+```nu
+# Simple pattern — curly-brace placeholders become column names
+"hi there" | parse "{foo} {bar}"
+# => [{foo: "hi", bar: "there"}]
+
+# Ignore a field with _
+"hello world" | parse "{greeting} {_}"
+# => [{greeting: "hello"}]
+
+# Full regex with named groups
+"foo bar." | parse --regex '\s*(?<name>\w+)(?=\.)'
+# => [{name: "bar"}]
+
+# Parse log lines
+"2024-01-15 ERROR connection refused" | parse "{date} {level} {message}"
+```
+
+---
+
+## Formatting dates and durations
+
+### `format date`
+
+Formats a datetime value using `strftime`-style format strings. Accepts a datetime or a date string as input.
+
+```nu
+# Default format (RFC 2822)
+'2021-10-22 20:00:12 +01:00' | into datetime | format date
+# => "Fri, 22 Oct 2021 20:00:12 +0100"
+
+# RFC 3339
+'2021-10-22 20:00:12 +01:00' | into datetime | format date "%+"
+# => "2021-10-22T20:00:12+01:00"
+
+# Custom format
+date now | format date "%Y-%m-%d %H:%M:%S"
+
+# List available strftime codes
+format date --list
+```
+
+### `format duration`
+
+Formats a duration value into a human-readable string.
+
+```nu
+1sec | format duration ns
+# => "1000000000 ns"
+
+500ms | format duration sec
+# => "0.5 sec"
+```
+
+---
+
+## ANSI color codes
+
+### `ansi`
+
+Outputs ANSI escape sequences for terminal colors and styles. Use short names (like `g` for green) or long names (like `green_bold`).
+
+```nu
+# Colored output using string interpolation
+$"(ansi green)Success(ansi reset): file written"
+
+# Bold red
+$"(ansi red_bold)Error(ansi reset): something went wrong"
+
+# Underlined blue text
+$"(ansi blue_underline)https://example.com(ansi reset)"
+
+# List all available codes
+ansi --list
+```
+
+### `ansi strip`
+
+Removes ANSI escape sequences from a string.
+
+```nu
+$"(ansi green)hello(ansi reset)" | ansi strip
+# => "hello"
+```
+
+---
+
+## Practical string pipeline examples
+
+```nu
+# Extract all email addresses from a file
+open contacts.txt | lines | parse --regex '[\w.+-]+@[\w-]+\.[\w.]+' | get capture0
+
+# Normalize CSV data — trim all string columns and lowercase names
+open data.csv | each {|row|
+  $row | items {|k, v|
+    if ($v | describe) == "string" { {$k: ($v | str trim | str downcase)} } else { {$k: $v} }
+  } | reduce {|it| merge $it}
+}
+
+# Build a comma-separated list from a column
+ls | get name | str join ', '
+
+# Replace file extensions in a list of paths
+ls *.ts | get name | each {|f| $f | str replace -r '\.ts$' '.js' }
+
+# Parse structured log output
+"INFO  2024-01-15 server started
+ERROR 2024-01-15 connection refused" | lines | parse "{level} {date} {message}"
+```

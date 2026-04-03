@@ -1,0 +1,213 @@
+---
+title: "Pipelines"
+description: "Pipelines are the core mechanism for composing commands in Nushell. Unlike Unix text pipelines, Nu pipelines carry structured, typed values between each step."
+---
+
+In Nushell, a pipeline is a series of commands connected by the pipe symbol (`|`). Each command receives the output of the previous command as its input, operates on it, and passes a result downstream.
+
+```nu
+ls | where type == "dir" | sort-by name | select name size
+```
+
+This is described directly in the [Nushell README](https://github.com/nushell/nushell/blob/main/README.md):
+
+> Rather than thinking of files and data as raw streams of text, Nu looks at each input as something with structure.
+
+---
+
+## Structured data vs. text streams
+
+Traditional Unix pipelines connect commands via `stdout`/`stdin` as raw byte streams — everything is text and commands parse it themselves.
+
+<Tabs>
+  <Tab title="Unix (text)">
+    ```bash
+    ls -la | grep "^d" | awk '{print $9}'
+    ```
+    Each command must parse whitespace-delimited text. Column positions are fragile.
+  </Tab>
+  <Tab title="Nushell (structured)">
+    ```nu
+    ls | where type == "dir" | get name
+    ```
+    `ls` returns a `table<name: string, type: string, size: filesize, modified: datetime>`. Every downstream command works with typed columns, not text patterns.
+  </Tab>
+</Tabs>
+
+Nu still supports byte-stream pipelines for compatibility with external commands. Internally, `PipelineData` is one of:
+
+- `Value` — a single typed value
+- `ListStream` — a lazy stream of `Value` items
+- `ByteStream` — raw bytes (used for external command output)
+
+---
+
+## Pipeline categories
+
+The README defines three roles a command can play:
+
+<CardGroup cols={3}>
+  <Card title="Producers" icon="play">
+    Generate data from a source. They take no pipeline input (or ignore it).
+
+    Examples: `ls`, `ps`, `open`, `http get`, `date now`, literals
+  </Card>
+  <Card title="Filters" icon="filter">
+    Transform or select from an incoming stream without consuming it fully.
+
+    Examples: `where`, `select`, `get`, `sort-by`, `each`, `update`, `rename`
+  </Card>
+  <Card title="Consumers" icon="circle-check">
+    Terminate the pipeline by materializing or presenting results.
+
+    Examples: `table`, `save`, `print`, `to json`, `length`, `reduce`
+  </Card>
+</CardGroup>
+
+---
+
+## A pipeline in action
+
+<Steps>
+  <Step title="Produce">
+    ```nu
+    ls
+    # ╭───┬────────────┬──────┬──────────┬────────────────╮
+    # │ # │    name    │ type │   size   │    modified    │
+    # ├───┼────────────┼──────┼──────────┼────────────────┤
+    # │ 0 │ .cargo     │ dir  │     0 B  │ 9 minutes ago  │
+    # │ 1 │ assets     │ dir  │     0 B  │ 2 weeks ago    │
+    # │ 2 │ crates     │ dir  │   4.0 KiB│ 2 weeks ago    │
+    # ╰───┴────────────┴──────┴──────────┴────────────────╯
+    ```
+    `ls` produces a `table` with typed columns.
+  </Step>
+  <Step title="Filter">
+    ```nu
+    ls | where type == "dir"
+    ```
+    `where` filters rows where the `type` column equals `"dir"`. The result is still a table.
+  </Step>
+  <Step title="Sort">
+    ```nu
+    ls | where type == "dir" | sort-by size --reverse
+    ```
+    `sort-by` reorders rows by the `size` column. Descending with `--reverse`.
+  </Step>
+  <Step title="Select columns">
+    ```nu
+    ls | where type == "dir" | sort-by size --reverse | select name size
+    ```
+    `select` narrows the table to only the specified columns.
+  </Step>
+</Steps>
+
+---
+
+## The `$in` variable
+
+Inside a pipeline, `$in` holds the value arriving from the left side. This lets you refer to pipeline input in expressions that don't take a pipeline argument:
+
+```nu
+[1 2 3] | $in | length
+```
+
+It's especially useful when building pipelines that branch or when the final command doesn't accept pipeline input directly:
+
+```nu
+ls | where size > 1mb | $in | length
+```
+
+`$in` captures the full incoming `PipelineData` value. For list inputs it holds the whole list:
+
+```nu
+[10 20 30] | ($in | math sum) / ($in | length)
+# => 20.0
+```
+
+---
+
+## Using `$in` with `let`
+
+You can capture pipeline input into a variable mid-pipeline using `let`:
+
+```nu
+ls | let files
+$files | length
+```
+
+Or inline:
+
+```nu
+10 | let x | $x + 5
+# => 15
+```
+
+---
+
+## Multi-line pipelines
+
+Pipelines can span multiple lines by ending each line with `|` or by wrapping in parentheses:
+
+```nu
+(
+  ls
+  | where type == "file"
+  | sort-by size --reverse
+  | first 5
+)
+```
+
+---
+
+## Redirecting output
+
+<Tabs>
+  <Tab title="Save to file">
+    ```nu
+    ls | to csv | save listing.csv
+    ```
+  </Tab>
+  <Tab title="Capture as string">
+    ```nu
+    ls | to text | str trim
+    ```
+  </Tab>
+  <Tab title="Redirect stderr">
+    ```nu
+    # Redirect stderr to stdout
+    nu -c 'error make {msg: "oops"}' out+err> /dev/null
+    ```
+  </Tab>
+  <Tab title="Suppress output">
+    ```nu
+    ls | ignore
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## External commands in pipelines
+
+Nu can pipe to and from external commands. External command output arrives as a `ByteStream` and is automatically converted to a string when needed:
+
+```nu
+ls | to text | ^grep "toml"
+```
+
+Or pipe external output into Nu's structured world:
+
+```nu
+^cat package.json | from json | get dependencies
+```
+
+<Note>
+  External commands are prefixed with `^` to disambiguate from Nu built-ins with the same name (e.g., `^ls` vs `ls`).
+</Note>
+
+---
+
+## Pipeline metadata
+
+Every `PipelineData` value can carry optional `PipelineMetadata` (defined in `crates/nu-protocol/src/pipeline/metadata.rs`). This is used to track the data source — for example, whether output came from a file, a URL, or a specific command — without affecting the value itself.

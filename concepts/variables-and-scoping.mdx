@@ -1,0 +1,205 @@
+---
+title: "Variables and scoping"
+description: "Nushell variables are immutable by default. Learn how let, mut, and const differ, how scoping works, and how to use the special $env and $nu variables."
+---
+
+Variables in Nushell hold typed values and are accessed with a `$` prefix. All variables are block-scoped, and `let` bindings are immutable by default.
+
+---
+
+## `let` — immutable variable
+
+`let` creates an immutable variable. From `let_.rs`:
+
+> "Create a variable and give it a value."
+
+```nu
+let x = 10
+let x = 10 + 100
+let x = if false { -1 } else { 1 }
+```
+
+Once set, a `let` variable cannot be reassigned. Attempting to do so is a parse-time error.
+
+You can also bind pipeline input directly:
+
+```nu
+ls | let files
+$files | length
+```
+
+Or use `let` mid-pipeline to capture and pass through:
+
+```nu
+10 | let x | $x + 5
+# => 15
+```
+
+<Note>
+  When using the `=` form (`let x = expr`), the pipeline output is suppressed. When using the pipeline form (`input | let x`), the assigned value is passed through to the next command.
+</Note>
+
+---
+
+## `mut` — mutable variable
+
+`mut` creates a variable that can be reassigned. From `mut_.rs`:
+
+> "Create a mutable variable and give it a value."
+
+```nu
+mut x = 10
+$x = 12
+```
+
+Mutable variables support in-place updates on nested structures:
+
+```nu
+mut a = {b: {c: 1}}
+$a.b.c = 2
+```
+
+Compound assignment operators work with `mut` variables:
+
+```nu
+mut count = 0
+$count += 1
+$count += 1
+$count   # => 2
+```
+
+<Warning>
+  Mutable variables cannot be captured by closures. If you need to pass a mutable variable into a closure, collect the value first.
+</Warning>
+
+---
+
+## `const` — parse-time constant
+
+`const` creates a value that is evaluated and resolved at **parse time**, not at runtime. From `const_.rs`:
+
+> "Create a parse-time constant."
+
+```nu
+const x = 10
+const x = { a: 10, b: 20 }
+```
+
+Parse-time constants can be used in contexts where the parser needs a known value — for example, as arguments to parser keywords or in annotations.
+
+<Tip>
+  Use `const` for configuration values, module-level defaults, and values referenced in type annotations or command signatures.
+</Tip>
+
+The key difference from `let`:
+
+| Feature              | `let`      | `mut`      | `const`         |
+| -------------------- | ---------- | ---------- | --------------- |
+| Mutable              | No         | Yes        | No              |
+| Evaluation time      | Runtime    | Runtime    | Parse time      |
+| Closure capture      | Yes        | No         | Yes             |
+| Pipeline binding     | Yes        | No         | No              |
+
+---
+
+## Type annotations
+
+All three declaration keywords accept an optional type annotation after the variable name:
+
+```nu
+let name: string = "Alice"
+let count: int = 42
+mut items: list<string> = []
+const threshold: float = 0.95
+```
+
+If the assigned value does not match the annotation, Nu reports a type error at parse time.
+
+---
+
+## Block scoping
+
+Variables are scoped to the block in which they are declared. Blocks are delimited by `{` and `}`.
+
+```nu
+let outer = 1
+
+if true {
+    let inner = 2
+    $outer   # => 1 (accessible)
+    $inner   # => 2 (accessible)
+}
+
+# $inner is not accessible here
+```
+
+Closures and `do` blocks create new scopes:
+
+```nu
+let x = 10
+do {
+    let x = 20  # shadows outer x inside this block
+    $x           # => 20
+}
+$x               # => 10
+```
+
+---
+
+## Shadowing
+
+A `let` or `mut` in an inner scope can shadow an outer variable with the same name. The outer binding is unaffected:
+
+```nu
+let x = "outer"
+do {
+    let x = "inner"
+    $x   # => "inner"
+}
+$x       # => "outer"
+```
+
+---
+
+## `$env` — environment variables
+
+`$env` is a special mutable record that holds the process environment. You can read and write environment variables through it:
+
+```nu
+$env.HOME           # read HOME
+$env.MY_VAR = "hi"  # set an environment variable
+$env | get PATH     # inspect PATH
+```
+
+Environment changes are scoped — assignments inside a block do not leak out unless you use `load-env` or modify `$env` at the top level:
+
+```nu
+# Temporarily set a variable for one command
+with-env {RUST_LOG: "debug"} { cargo build }
+```
+
+---
+
+## `$nu` — built-in shell state
+
+`$nu` is a read-only record provided by the shell at startup. It exposes paths and metadata about the running Nu instance:
+
+```nu
+$nu.config-path    # path to config.nu
+$nu.env-path       # path to env.nu
+$nu.history-path   # path to shell history file
+$nu.home-path      # current user's home directory
+$nu.pid            # process ID of the running shell
+$nu.version        # Nu version string
+```
+
+Example from the README:
+
+```nu
+$nu.config-path
+# => /home/user/.config/nushell/config.nu
+```
+
+<Info>
+  `$nu` is populated once at shell startup and does not update dynamically. It is a plain record value.
+</Info>

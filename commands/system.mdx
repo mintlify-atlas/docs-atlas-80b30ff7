@@ -1,0 +1,225 @@
+---
+title: "System"
+description: "Commands for interacting with the operating system: processes, system info, external commands, and more."
+---
+
+System commands let you inspect and interact with the operating system, run external processes, and query system resources.
+
+<AccordionGroup>
+
+  <Accordion title="ps — list system processes">
+    View information about currently running system processes. Returns a table with columns `pid`, `ppid`, `name`, `cpu`, `mem`, and `virtual`.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--long` | `-l` | Show additional columns: `command`, `start_time`, and more (platform-dependent) |
+
+    ```nu
+    ps
+    ```
+
+    ```nu
+    # List all processes
+    ps
+
+    # Top 5 by memory usage
+    ps | sort-by mem | last 5
+
+    # Top 3 by CPU usage
+    ps | sort-by cpu | last 3
+
+    # Processes whose name contains "nu"
+    ps | where name =~ 'nu'
+
+    # Get the parent PID of the current Nu process
+    ps | where pid == $nu.pid | get ppid
+    ```
+  </Accordion>
+
+  <Accordion title="sys — view system information">
+    View information about the system. `sys` is a parent command; use its subcommands to access specific subsystems.
+
+    ```nu
+    sys
+    sys host       # OS name, hostname, uptime, users
+    sys cpu        # CPU load per core
+    sys mem        # Memory and swap usage
+    sys net        # Network interface info
+    sys disks      # Mounted disk info
+    sys temp       # Temperature sensors (where supported)
+    sys users      # Currently logged-in users
+    ```
+
+    ```nu
+    # Show all system info
+    sys
+
+    # Check available memory
+    sys mem | select total free
+
+    # List disk mounts and their sizes
+    sys disks | select name total used
+    ```
+  </Accordion>
+
+  <Accordion title="exec — replace the current process">
+    Execute an external command, replacing the current Nu process (Unix) or exiting after it completes (Windows).
+
+    ```nu
+    exec <command> [args...]
+    ```
+
+    ```nu
+    # Replace the current process with bash
+    exec bash
+
+    # Run ps aux and replace Nu
+    exec ps aux
+
+    # Open a GUI application
+    exec nautilus
+    ```
+
+    <Note>
+      On Unix-based systems, this calls `execvp` and the Nu process is replaced. On Windows, Nu waits for the command to exit and then exits with the same exit code.
+    </Note>
+  </Accordion>
+
+  <Accordion title="complete — capture exit code and output">
+    Capture the stdout, stderr, and exit code from an externally piped command as a single record.
+
+    Returns a record with fields: `stdout`, `stderr`, and `exit_code`.
+
+    ```nu
+    <external> | complete
+    ```
+
+    ```nu
+    # Capture all output from an external command
+    ^external arg1 | complete
+
+    # Check the exit code
+    do { ^my-script } | complete | get exit_code
+
+    # Access stderr separately
+    do { ^git status } | complete | get stderr
+    ```
+
+    <Note>
+      The external command must be wrapped with `do` to properly redirect both stdout and stderr into the pipeline.
+    </Note>
+  </Accordion>
+
+  <Accordion title="run-external — run an external command">
+    Runs an external command by name. All external commands (prefixed with `^`) are internally dispatched through `run-external`.
+
+    ```nu
+    run-external <command> [args...]
+    ```
+
+    ```nu
+    # Equivalent to ^echo -n hello
+    run-external "echo" "-n" "hello"
+
+    # Redirect stdout into the pipeline
+    run-external "ls" "-la" | lines
+    ```
+
+    <Tip>
+      In practice, use the caret prefix (`^command`) as shorthand rather than calling `run-external` directly.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="which — locate a command">
+    Find the location and type of a program, alias, or custom command.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--all` | `-a` | List all matches across all paths (without deduplication) |
+
+    ```nu
+    which [applications...]
+    ```
+
+    ```nu
+    # Check if myapp is available
+    which myapp
+
+    # Find all locations of git
+    which -a git
+
+    # List all deduplicated commands
+    which
+    ```
+  </Accordion>
+
+  <Accordion title="uname — print system information">
+    Print system information (OS name, kernel version, machine architecture, etc.), backed by uutils/coreutils `uname`.
+
+    ```nu
+    uname
+    ```
+
+    ```nu
+    # Print all system info as a record
+    uname
+    ```
+
+     Returns a record with fields: `kernel-name`, `nodename`, `kernel-release`, `kernel-version`, `machine`, and `operating-system`.
+  </Accordion>
+
+  <Accordion title="nu-check — validate Nushell syntax">
+    Validate and parse Nushell input content. Returns `true` if the input parses successfully, `false` otherwise.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--as-module` | `-m` | Parse the content as a module instead of a script |
+    | `--debug` | `-d` | Show error messages when parsing fails |
+
+    ```nu
+    nu-check [path]
+    ```
+
+    ```nu
+    # Check if a file is valid Nushell
+    nu-check my-script.nu
+
+    # Check a string of Nushell code
+    "let x = 1 + 1" | nu-check
+
+    # Parse as a module
+    nu-check --as-module my-module.nu
+
+    # Show errors if invalid
+    nu-check --debug broken-script.nu
+    ```
+  </Accordion>
+
+  <Accordion title="registry query — query the Windows registry">
+    Query the Windows registry. Only supported on Windows systems.
+
+    ```nu
+    registry query --hklm <key> [value]
+    registry query --hkcu <key> [value]
+    ```
+
+    ```nu
+    # Query the HKEY_LOCAL_MACHINE hive
+    registry query --hklm 'SOFTWARE\Microsoft\Windows NT\CurrentVersion' ProductName
+
+    # Query current user settings
+    registry query --hkcu 'Software\Microsoft\Windows\CurrentVersion\Explorer' Shell Folders
+    ```
+
+    <Note>
+      This command is only available on Windows. It is not present on Linux or macOS.
+    </Note>
+  </Accordion>
+
+</AccordionGroup>

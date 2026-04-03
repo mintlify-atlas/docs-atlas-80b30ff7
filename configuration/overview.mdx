@@ -1,0 +1,233 @@
+---
+title: "Configuration overview"
+description: "Where Nushell stores its configuration, the structure of the $env.config record, and how to customise top-level settings."
+---
+
+Nushell reads two files at startup: `env.nu` and `config.nu`. These files are ordinary Nushell scripts that run in order each time a new shell session begins. All configuration is expressed as regular Nushell values — records, strings, booleans, and lists — rather than a domain-specific syntax.
+
+## Config file locations
+
+Nushell exposes its file paths through the `$nu` built-in record:
+
+```nu
+# Print the path to your config.nu
+$nu.config-path
+
+# Print the path to your env.nu
+$nu.env-path
+```
+
+To open either file in your default editor, use the built-in helper commands:
+
+```nu
+config nu   # open config.nu
+config env  # open env.nu
+```
+
+You can also view full, inline documentation for every configuration key:
+
+```nu
+config nu --doc | nu-highlight | less -R
+```
+
+## Reloading config
+
+Config changes take effect immediately in new sessions. To apply changes in the current session without restarting, source the file directly:
+
+```nu
+source $nu.config-path
+```
+
+## The `$env.config` record
+
+All shell behaviour settings live in the `$env.config` record. You can inspect the whole record at any time:
+
+```nu
+$env.config
+```
+
+Because `$env.config` is a Nushell record, you can read or update individual fields using standard record dot-path syntax:
+
+```nu
+# Read the current table display mode
+$env.config.table.mode
+
+# Set a single option
+$env.config.show_banner = false
+```
+
+Settings in `config.nu` use the same assignment syntax. Nushell merges each assignment into the live config record at startup so you only need to list the keys you want to override — you don't have to reproduce the entire default record.
+
+## Top-level config options
+
+The following table lists every top-level field of the `Config` struct (defined in `crates/nu-protocol/src/config/mod.rs`) along with its type and default value.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `show_banner` | `bool \| "short"` | `true` (full) | Startup banner. `true` = full banner with Ellie, `"short"` = timing only, `false` = none. |
+| `edit_mode` | `"emacs" \| "vi"` | `"emacs"` | Keybinding mode for the line editor. |
+| `float_precision` | `int` | `2` | Decimal places shown for floating-point numbers. |
+| `recursion_limit` | `int` | `50` | Maximum call stack depth. Must be greater than 1. |
+| `use_ansi_coloring` | `"auto" \| true \| false` | `"auto"` | ANSI colour output. `"auto"` respects `NO_COLOR`, `FORCE_COLOR`, and `CLICOLOR`. |
+| `bracketed_paste` | `bool` | `true` | Enable bracketed paste mode in the line editor. |
+| `render_right_prompt_on_last_line` | `bool` | `false` | Move the right prompt to the last line when the prompt spans multiple lines. |
+| `show_hints` | `bool` | `true` | Show inline completion hints as you type. |
+| `use_kitty_protocol` | `bool` | `false` | Enable Kitty keyboard protocol for richer key detection. |
+| `highlight_resolved_externals` | `bool` | `false` | Apply a distinct colour to external commands that resolve to a binary on `PATH`. |
+| `auto_cd_implicit` | `bool` | `false` | Change directory by typing a path without `cd`. |
+| `buffer_editor` | `string \| list<string> \| nothing` | `null` | Editor invoked by `edit` or `config nu`. Overrides `$env.EDITOR`. |
+| `footer_mode` | `"never" \| "always" \| "auto" \| int` | `25` | When to show the row-count footer below tables. An integer sets a minimum row count threshold. |
+| `error_style` | `"fancy" \| "plain" \| "short" \| "nested"` | `"fancy"` | How errors are rendered. |
+| `error_lines` | `int` | `1` | Number of source lines shown in error messages. |
+| `table` | record | see below | Table display settings. |
+| `filesize` | record | see below | How file sizes are formatted. |
+| `completions` | record | see below | Tab-completion behaviour. |
+| `history` | record | see below | Command history settings. |
+| `cursor_shape` | record | see below | Cursor appearance per edit mode. |
+| `hinter` | record | see below | Inline hint provider. |
+| `hooks` | record | see below | Shell lifecycle hooks. |
+| `shell_integration` | record | see below | Terminal OSC escape code control. |
+| `datetime_format` | record | see below | How datetimes are formatted. |
+| `color_config` | record | see below | Syntax highlighting and UI colours. |
+| `menus` | list | `[]` | Custom completion menus. |
+| `keybindings` | list | `[]` | Custom keybindings. |
+| `plugins` | record | `{}` | Per-plugin configuration. |
+| `plugin_gc` | record | see below | Plugin garbage collection. |
+
+## Nested config groups
+
+### `table`
+
+Controls how tabular data is displayed. Defined in `crates/nu-protocol/src/config/table.rs`.
+
+| Key | Type | Default |
+|-----|------|---------|
+| `mode` | string | `"rounded"` |
+| `index_mode` | `"always" \| "never" \| "auto"` | `"always"` |
+| `show_empty` | bool | `true` |
+| `padding` | `int \| {left, right}` | `{left: 1, right: 1}` |
+| `trim.methodology` | `"wrapping" \| "truncating"` | `"wrapping"` |
+| `trim.wrapping_try_keep_words` | bool | `true` |
+| `header_on_separator` | bool | `false` |
+| `abbreviated_row_count` | `int \| nothing` | `null` |
+| `footer_inheritance` | bool | `false` |
+| `missing_value_symbol` | string | `"❎"` |
+| `batch_duration` | duration | `1sec` |
+| `stream_page_size` | int | `1000` |
+
+```nu
+$env.config.table.mode = "rounded"
+$env.config.table.index_mode = "auto"
+$env.config.table.trim = {
+    methodology: "wrapping"
+    wrapping_try_keep_words: true
+}
+```
+
+### `filesize`
+
+| Key | Type | Default |
+|-----|------|---------|
+| `unit` | string | `"metric"` |
+| `show_unit` | bool | `true` |
+| `precision` | `int \| nothing` | `1` |
+
+Valid values for `unit`: `"metric"`, `"binary"`, `"B"`, `"kB"`, `"MB"`, `"GB"`, `"TB"`, `"PB"`, `"EB"`, `"KiB"`, `"MiB"`, `"GiB"`, `"TiB"`, `"PiB"`, `"EiB"`.
+
+```nu
+$env.config.filesize = {
+    unit: "binary"
+    precision: 2
+    show_unit: true
+}
+```
+
+### `history`
+
+| Key | Type | Default |
+|-----|------|---------|
+| `max_size` | int | `100000` |
+| `sync_on_enter` | bool | `true` |
+| `file_format` | `"plaintext" \| "sqlite"` | `"plaintext"` |
+| `isolation` | bool | `false` |
+| `path` | `string \| nothing` | `""` (default location) |
+| `ignore_space_prefixed` | bool | `true` |
+
+<Note>
+History `isolation` (storing history per-session rather than sharing it) requires `file_format = "sqlite"`. If you enable isolation with plaintext format, Nushell will warn and fall back.
+</Note>
+
+### `completions`
+
+| Key | Type | Default |
+|-----|------|---------|
+| `sort` | `"smart" \| "alphabetical"` | `"smart"` |
+| `case_sensitive` | bool | `false` |
+| `quick` | bool | `true` |
+| `partial` | bool | `true` |
+| `algorithm` | `"prefix" \| "substring" \| "fuzzy"` | `"prefix"` |
+| `use_ls_colors` | bool | `true` |
+| `external.enable` | bool | `true` |
+| `external.max_results` | int | `100` |
+| `external.completer` | `closure \| nothing` | `null` |
+
+### `cursor_shape`
+
+Accepts any of: `"line"`, `"block"`, `"underscore"`, `"blink_line"`, `"blink_block"`, `"blink_underscore"`, `"inherit"`.
+
+```nu
+$env.config.cursor_shape = {
+    emacs: "line"
+    vi_insert: "line"
+    vi_normal: "block"
+}
+```
+
+### `datetime_format`
+
+```nu
+$env.config.datetime_format = {
+    normal: "%Y-%m-%d %H:%M:%S"
+    table: "%Y-%m-%d"
+}
+```
+
+Both fields accept `null` to use Nushell's built-in locale-aware default.
+
+### `plugin_gc`
+
+Controls when idle plugin processes are stopped. Defaults to stopping plugins after 10 seconds of inactivity.
+
+```nu
+$env.config.plugin_gc = {
+    default: {
+        enabled: true
+        stop_after: 10sec
+    }
+    plugins: {
+        # Keep a specific plugin alive longer
+        nu_plugin_example: {
+            enabled: true
+            stop_after: 1min
+        }
+    }
+}
+```
+
+### `shell_integration`
+
+Controls which OSC escape codes Nushell emits. Useful for terminal features like hyperlinks, working-directory reporting, and command annotations.
+
+| Key | Default | Purpose |
+|-----|---------|---------|
+| `osc2` | `true` | Set terminal window title |
+| `osc7` | `true` (non-Windows) | Report current directory |
+| `osc8` | `true` | Hyperlink support |
+| `osc9_9` | `true` (Windows only) | Windows Terminal CWD |
+| `osc133` | `true` | Command start/end annotations (shell integration) |
+| `osc633` | `true` | VS Code shell integration |
+| `reset_application_mode` | `true` | Reset terminal application mode on exit |
+
+## Default color config
+
+The default `color_config` is set in `crates/nu-utils/src/default_files/default_config.nu`. It controls syntax highlighting in the line editor and colours for table output. See the [prompt and themes](/configuration/prompt-and-themes) page for details on how to customise it.

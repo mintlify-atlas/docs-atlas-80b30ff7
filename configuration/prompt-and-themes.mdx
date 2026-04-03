@@ -1,0 +1,270 @@
+---
+title: "Prompt and themes"
+description: "Customise the Nushell prompt, set colours for syntax highlighting and tables, choose a table display mode, and integrate third-party prompt tools like Starship and Oh My Posh."
+---
+
+Nushell's visual appearance is controlled by two mechanisms: `PROMPT_COMMAND` / `PROMPT_COMMAND_RIGHT` environment variables for the prompt string, and the `$env.config.color_config` record for syntax highlighting and table colours.
+
+## The default prompt
+
+Nushell ships a default prompt defined in `crates/nu-utils/src/default_files/default_env.nu`. It shows the current directory relative to your home folder, coloured green (or red when running as root):
+
+```nu
+$env.PROMPT_COMMAND = {||
+    let dir = match (do -i { $env.PWD | path relative-to $nu.home-dir }) {
+        null => $env.PWD
+        ''   => '~'
+        $relative_pwd => ([~ $relative_pwd] | path join)
+    }
+
+    let path_color = (if (is-admin) { ansi red_bold } else { ansi green_bold })
+    let separator_color = (if (is-admin) { ansi light_red_bold } else { ansi light_green_bold })
+    let path_segment = $"($path_color)($dir)(ansi reset)"
+
+    $path_segment | str replace --all (char path_sep) $"($separator_color)(char path_sep)($path_color)"
+}
+```
+
+The default right prompt shows the last exit code (if non-zero) and the current time:
+
+```nu
+$env.PROMPT_COMMAND_RIGHT = {||
+    let time_segment = ([
+        (ansi reset)
+        (ansi magenta)
+        (date now | format date '%x %X')
+    ] | str join
+      | str replace --regex --all "([/:])" $"(ansi green)${1}(ansi magenta)"
+      | str replace --regex --all "([AP]M)" $"(ansi magenta_underline)${1}")
+
+    let last_exit_code = if ($env.LAST_EXIT_CODE != 0) {
+        ([( ansi rb) ($env.LAST_EXIT_CODE)] | str join)
+    } else { "" }
+
+    ([$last_exit_code, (char space), $time_segment] | str join)
+}
+```
+
+## Writing a custom prompt
+
+Set `$env.PROMPT_COMMAND` to a closure that returns a string. You can use `ansi` to add colour:
+
+```nu
+# A minimal prompt: "user@host ~/path > "
+$env.PROMPT_COMMAND = {||
+    let user = $env.USER
+    let host = (sys host | get hostname)
+    let dir = ($env.PWD | path relative-to $nu.home-dir | str replace -r "^" "~/")
+    $"(ansi green)($user)@($host)(ansi reset) (ansi cyan)($dir)(ansi reset) "
+}
+```
+
+To remove the right prompt entirely:
+
+```nu
+$env.PROMPT_COMMAND_RIGHT = {|| ""}
+```
+
+### Available ANSI codes
+
+The `ansi` command accepts named colour codes:
+
+```nu
+ansi red_bold        # bright bold red foreground
+ansi green_bold
+ansi blue
+ansi magenta_underline
+ansi light_cyan
+ansi dark_gray
+ansi reset           # reset all attributes
+```
+
+Use `ansi --list` to see all available names, or pass raw escape sequences with `ansi --escape`.
+
+## Starship integration
+
+[Starship](https://starship.rs) is a cross-shell prompt that reads its configuration from `~/.config/starship.toml`. To use Starship with Nushell, add the following to `env.nu`:
+
+```nu
+# env.nu
+mkdir ~/.cache/starship
+starship init nu | save -f ~/.cache/starship/init.nu
+```
+
+Then load it in `config.nu`:
+
+```nu
+# config.nu
+use ~/.cache/starship/init.nu
+```
+
+After restarting Nushell, `PROMPT_COMMAND` is replaced by Starship's output.
+
+## Oh My Posh integration
+
+[Oh My Posh](https://ohmyposh.dev) works similarly. Initialise it and source the result:
+
+```nu
+# config.nu
+oh-my-posh init nu --config ~/.config/oh-my-posh/theme.toml | save -f ~/.cache/oh-my-posh/init.nu
+source ~/.cache/oh-my-posh/init.nu
+```
+
+## `render_right_prompt_on_last_line`
+
+When your prompt spans multiple lines, the right prompt normally sits on the first line. To align it with the cursor instead:
+
+```nu
+$env.config.render_right_prompt_on_last_line = true
+```
+
+## Table display modes
+
+`$env.config.table.mode` controls the border style used when displaying tabular data. The default is `"rounded"`.
+
+Available modes (defined in `crates/nu-protocol/src/config/table.rs`):
+
+<Tabs>
+  <Tab title="Common modes">
+    | Mode | Description |
+    |------|-------------|
+    | `"rounded"` | Rounded corners (default) |
+    | `"basic"` | Standard ASCII box |
+    | `"light"` | Single thin lines |
+    | `"thin"` | Thin lines, no outer border |
+    | `"heavy"` | Bold box drawing |
+    | `"none"` | No borders at all |
+    | `"markdown"` | GitHub Markdown table style |
+    | `"psql"` | PostgreSQL `\x` style |
+  </Tab>
+  <Tab title="All modes">
+    `"basic"`, `"thin"`, `"light"`, `"compact"`, `"with_love"`, `"compact_double"`, `"rounded"`, `"reinforced"`, `"heavy"`, `"none"`, `"psql"`, `"markdown"`, `"dots"`, `"restructured"`, `"ascii_rounded"`, `"basic_compact"`, `"single"`, `"double"`
+  </Tab>
+</Tabs>
+
+```nu
+$env.config.table.mode = "light"
+```
+
+## Colour configuration
+
+The `$env.config.color_config` record controls every colour used in the shell — table separators, type-based cell colours, and syntax highlighting for the line editor.
+
+The full default is set in `crates/nu-utils/src/default_files/default_config.nu`:
+
+```nu
+$env.config.color_config = {
+    separator: default
+    leading_trailing_space_bg: { attr: n }
+    header: green_bold
+    empty: blue
+    bool: light_cyan
+    int: default
+    filesize: cyan
+    duration: default
+    datetime: purple
+    range: default
+    float: default
+    string: default
+    nothing: default
+    binary: default
+    binary_null_char: grey42
+    binary_printable: cyan_bold
+    binary_whitespace: green_bold
+    binary_ascii_other: purple_bold
+    binary_non_ascii: yellow_bold
+    cell-path: default
+    row_index: green_bold
+    record: default
+    list: default
+    closure: green_bold
+    glob: cyan_bold
+    block: default
+    hints: dark_gray
+    search_result: { bg: red fg: default }
+
+    # Syntax highlighting shapes
+    shape_binary: purple_bold
+    shape_block: blue_bold
+    shape_bool: light_cyan
+    shape_closure: green_bold
+    shape_custom: green
+    shape_datetime: cyan_bold
+    shape_directory: cyan
+    shape_external: cyan
+    shape_externalarg: green_bold
+    shape_external_resolved: light_yellow_bold
+    shape_filepath: cyan
+    shape_flag: blue_bold
+    shape_float: purple_bold
+    shape_glob_interpolation: cyan_bold
+    shape_globpattern: cyan_bold
+    shape_int: purple_bold
+    shape_internalcall: cyan_bold
+    shape_keyword: cyan_bold
+    shape_list: cyan_bold
+    shape_literal: blue
+    shape_match_pattern: green
+    shape_matching_brackets: { attr: u }
+    shape_nothing: light_cyan
+    shape_operator: yellow
+    shape_pipe: purple_bold
+    shape_range: yellow_bold
+    shape_record: cyan_bold
+    shape_redirection: purple_bold
+    shape_signature: green_bold
+    shape_string: green
+    shape_string_interpolation: cyan_bold
+    shape_table: blue_bold
+    shape_variable: purple
+    shape_vardecl: purple
+    shape_raw_string: light_purple
+    shape_garbage: { fg: default bg: red attr: b }
+}
+```
+
+### Colour value formats
+
+Each colour entry can be:
+
+- A **named colour string**: `"green_bold"`, `"cyan"`, `"dark_gray"`, `"default"`, `"grey42"`, etc.
+- A **record** with explicit fields:
+
+  ```nu
+  { fg: "white" bg: "blue" attr: "b" }  # bold white on blue
+  { attr: "u" }                           # underline, default colour
+  { attr: "n" }                           # no attribute
+  ```
+
+Supported `attr` values: `"b"` (bold), `"u"` (underline), `"i"` (italic), `"n"` (none), `"bui"` (combinations).
+
+### Overriding individual colours
+
+You don't need to replace the entire record. Assign individual keys to override:
+
+```nu
+# Make table headers bold blue instead of bold green
+$env.config.color_config.header = "blue_bold"
+
+# Make hints lighter
+$env.config.color_config.hints = "grey42"
+
+# Highlight error syntax with a red background
+$env.config.color_config.shape_garbage = { fg: "white" bg: "red" attr: "b" }
+```
+
+## ANSI coloring control
+
+`$env.config.use_ansi_coloring` controls whether Nushell outputs ANSI escape codes at all. It supports three values:
+
+| Value | Behaviour |
+|-------|-----------|
+| `"auto"` | Respect `FORCE_COLOR`, `NO_COLOR`, `CLICOLOR`, and terminal detection (default) |
+| `true` | Always use ANSI colours, regardless of environment |
+| `false` | Disable ANSI colours completely |
+
+```nu
+$env.config.use_ansi_coloring = "auto"
+```
+
+When set to `"auto"`, the precedence order is: `FORCE_COLOR` → `NO_COLOR` → `CLICOLOR` → terminal detection → `TERM=dumb` check.

@@ -1,0 +1,234 @@
+---
+title: "Math"
+description: "Commands for computing aggregates and performing mathematical operations on numbers, durations, and filesizes."
+---
+
+Math commands are prefixed with `math` and operate on numeric input. Most accept a `list<number>`, a `range`, or a `table` (computing per-column results when applied to a table).
+
+<AccordionGroup>
+
+  <Accordion title="math sum — sum of a list">
+    Returns the sum of a list of numbers, durations, or filesizes. When applied to a table, returns the column sums as a record.
+
+    **Input types:** `list<number>`, `list<duration>`, `list<filesize>`, `range`, `table`, `record`
+
+    ```nu
+    # Sum a list
+    [1 2 3] | math sum        # → 6
+
+    # Sum file sizes in a directory
+    ls | get size | math sum
+
+    # Sum each column in a table
+    [[a b]; [1 2] [3 4]] | math sum  # → {a: 4, b: 6}
+    ```
+  </Accordion>
+
+  <Accordion title="math avg — average of a list">
+    Returns the arithmetic mean of a list of numbers, durations, or filesizes.
+
+    **Input types:** `list<number>`, `list<duration>`, `list<filesize>`, `range`, `table`, `record`
+
+    ```nu
+    [1 2 3 4 5] | math avg      # → 3.0
+
+    # Average duration values
+    [1sec 2sec 3sec] | math avg  # → 2sec
+
+    # Average each column
+    [[a b]; [1 2] [3 4]] | math avg  # → {a: 2.0, b: 3.0}
+    ```
+  </Accordion>
+
+  <Accordion title="math min — minimum value">
+    Finds the minimum value within a list, range, or table columns.
+
+    **Input types:** `list<number>`, `list<duration>`, `list<filesize>`, `range`, `table`, `record`
+
+    ```nu
+    [3 1 4 1 5 9] | math min    # → 1
+
+    # Per-column minimum
+    [[a b]; [3 1] [4 0]] | math min  # → {a: 3, b: 0}
+    ```
+  </Accordion>
+
+  <Accordion title="math max — maximum value">
+    Returns the maximum value within a list, range, or table columns.
+
+    **Input types:** `list<number>`, `list<duration>`, `list<filesize>`, `range`, `table`, `record`
+
+    ```nu
+    [3 1 4 1 5 9] | math max    # → 9
+
+    # Per-column maximum
+    [[a b]; [3 1] [4 0]] | math max  # → {a: 4, b: 1}
+    ```
+  </Accordion>
+
+  <Accordion title="math median — median value">
+    Computes the median (middle value) of a list of numbers, durations, or filesizes.
+
+    **Input types:** `list<number>`, `list<duration>`, `list<filesize>`, `range`, `table`, `record`
+
+    ```nu
+    [1 2 3 4 5] | math median    # → 3
+
+    # Even-length list: average of the two middle values
+    [1 2 3 4] | math median      # → 2.5
+    ```
+  </Accordion>
+
+  <Accordion title="math mode — most frequent value(s)">
+    Returns the value(s) that appear most frequently. Returns a list because there can be multiple modes.
+
+    **Input types:** `list<number>`, `list<duration>`, `list<filesize>`, `table`
+
+    ```nu
+    [1 2 2 3 3 3] | math mode    # → [3]
+    [1 1 2 2 3] | math mode      # → [1, 2]
+    ```
+  </Accordion>
+
+  <Accordion title="math round — round to a precision">
+    Returns the input rounded to the specified number of decimal places.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--precision` | `-p` | Number of decimal digits (negative rounds to tens, hundreds, etc.) |
+
+    **Input types:** `number`, `list<number>`, `range`
+
+    ```nu
+    # Round to the nearest integer
+    [1.5 2.3 -3.1] | math round    # → [2, 2, -3]
+
+    # Round to 2 decimal places
+    [1.555 2.333] | math round --precision 2  # → [1.56, 2.33]
+
+    # Round to the nearest 10
+    [123 456] | math round --precision -1    # → [120, 460]
+    ```
+  </Accordion>
+
+  <Accordion title="math ceil — ceiling of a number">
+    Returns the smallest integer greater than or equal to the input (rounds up).
+
+    **Input types:** `number`, `list<number>`, `range`
+
+    ```nu
+    1.2 | math ceil     # → 2
+    -1.7 | math ceil    # → -1
+    [1.1 2.9] | math ceil  # → [2, 3]
+    ```
+  </Accordion>
+
+  <Accordion title="math floor — floor of a number">
+    Returns the largest integer less than or equal to the input (rounds down).
+
+    **Input types:** `number`, `list<number>`, `range`
+
+    ```nu
+    1.9 | math floor    # → 1
+    -1.2 | math floor   # → -2
+    [1.9 2.1] | math floor  # → [1, 2]
+    ```
+  </Accordion>
+
+  <Accordion title="math abs — absolute value">
+    Returns the absolute (non-negative) value of the input. Works on numbers and durations.
+
+    **Input types:** `number`, `list<number>`, `duration`, `list<duration>`, `range`
+
+    ```nu
+    -5 | math abs       # → 5
+    [-3 4 -7] | math abs  # → [3, 4, 7]
+    -3sec | math abs    # → 3sec
+    ```
+  </Accordion>
+
+  <Accordion title="math sqrt — square root">
+    Returns the square root of the input number.
+
+    **Input types:** `number`, `list<number>`, `range`
+
+    ```nu
+    9 | math sqrt       # → 3.0
+    [4 9 16] | math sqrt  # → [2.0, 3.0, 4.0]
+    ```
+  </Accordion>
+
+  <Accordion title="math log — logarithm for any base">
+    Returns the logarithm of the input for the specified base.
+
+    ```nu
+    math log <base>
+    ```
+
+    **Input types:** `number`, `list<number>`, `range`
+
+    ```nu
+    # Log base 10
+    100 | math log 10    # → 2.0
+
+    # Log base 2 of a list
+    [16 8 4] | math log 2   # → [4.0, 3.0, 2.0]
+
+    # Natural log (base e ≈ 2.718)
+    2.718281828 | math log 2.718281828  # → ~1.0
+    ```
+  </Accordion>
+
+  <Accordion title="math stddev — standard deviation">
+    Returns the standard deviation of a list of numbers, or of each column in a table.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--sample` | `-s` | Calculate sample standard deviation (uses N-1 denominator instead of N) |
+
+    **Input types:** `list<number>`, `range`, `table`, `record`
+
+    ```nu
+    [1 2 3 4 5] | math stddev          # → 1.4142135623730951 (population)
+    [1 2 3 4 5] | math stddev --sample # → 1.5811388300841898 (sample)
+
+    # Per-column stddev
+    [[a b]; [1 2] [3 4] [5 6]] | math stddev
+    ```
+  </Accordion>
+
+  <Accordion title="math variance — variance">
+    Returns the variance of a list of numbers, or of each column in a table.
+
+    **Flags**
+
+    | Flag | Short | Description |
+    |------|-------|-------------|
+    | `--sample` | `-s` | Calculate sample variance (uses N-1 denominator instead of N) |
+
+    **Input types:** `list<number>`, `range`, `table`, `record`
+
+    ```nu
+    [1 2 3 4 5] | math variance          # → 2.0 (population)
+    [1 2 3 4 5] | math variance --sample # → 2.5 (sample)
+    ```
+  </Accordion>
+
+  <Accordion title="math product — product of a list">
+    Returns the product of a list of numbers, or the products of each column in a table.
+
+    **Input types:** `list<number>`, `range`, `table`, `record`
+
+    ```nu
+    [1 2 3 4 5] | math product    # → 120
+
+    # Product of each column
+    [[a b]; [1 2] [3 4]] | math product  # → {a: 3, b: 8}
+    ```
+  </Accordion>
+
+</AccordionGroup>

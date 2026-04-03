@@ -1,0 +1,333 @@
+---
+title: 'Modules and overlays'
+description: 'Organize Nushell scripts into reusable modules, export definitions, import with use, and manage namespaces with overlays.'
+---
+
+Modules let you group related commands, aliases, constants, and environment setup into a single named unit. You can define modules inline with the `module` keyword or load them from `.nu` files on disk.
+
+## Defining a module
+
+Use `module` with a name and a block:
+
+```nu
+module spam {
+    export def foo [] { "foo" }
+}
+```
+
+Everything inside the block is private unless explicitly exported.
+
+## Importing with `use`
+
+`use` makes exported definitions available in the current scope.
+
+### Import a specific definition
+
+```nu
+module spam { export def foo [] { "foo" } }
+use spam foo
+foo
+# => foo
+```
+
+### Import qualified by module name
+
+Passing only the module name imports everything under the `spam` namespace:
+
+```nu
+module spam {
+    export def foo [] { "foo" }
+    export def bar [] { "bar" }
+}
+use spam
+(spam foo) + (spam bar)
+# => foobar
+```
+
+### Import all definitions into scope
+
+Use `*` to bring all exported names into the current scope without a prefix:
+
+```nu
+module spam {
+    export def foo [] { "foo" }
+    export def bar [] { "bar" }
+}
+use spam *
+(foo) + (bar)
+# => foobar
+```
+
+### Import multiple specific definitions
+
+Wrap the names in a list:
+
+```nu
+module spam {
+    export def foo [] { "foo" }
+    export def 'foo bar' [] { "baz" }
+}
+use spam ['foo', 'foo bar']
+(foo) + (foo bar)
+# => foobaz
+```
+
+### Import subcommands
+
+Quote command names that contain spaces:
+
+```nu
+module spam { export def 'foo bar' [] { "baz" } }
+use spam 'foo bar'
+foo bar
+# => baz
+```
+
+## Exporting definitions
+
+Inside a module, prefix any definition with `export` to make it available to importers.
+
+### `export def`
+
+```nu
+module utils {
+    export def my-command [] { "hello" }
+}
+use utils my-command
+my-command
+# => hello
+```
+
+`export def` accepts the same flags as `def`, including `--env` and `--wrapped`:
+
+```nu
+module foo {
+    export def --env bar [] { $env.FOO_BAR = "BAZ" }
+}
+use foo bar
+bar
+$env.FOO_BAR
+# => BAZ
+```
+
+### `export alias`
+
+```nu
+module spam {
+    export alias ll = ls -l
+}
+use spam ll
+ll
+```
+
+### `export const`
+
+Constants exported from a module are available at parse time in the importing scope:
+
+```nu
+module spam { export const foo = 3 }
+use spam foo
+$foo
+# => 3
+```
+
+Re-export a constant from another module:
+
+```nu
+module spam { export const foo = 3 }
+module eggs { export use spam foo }
+use eggs foo
+$foo
+# => 3
+```
+
+### `export-env`
+
+Use `export-env` to run environment setup code when the module is imported with `use`:
+
+```nu
+module foo {
+    export-env { $env.FOO = "BAZ" }
+}
+use foo
+$env.FOO
+# => BAZ
+```
+
+<Note>
+`export-env` runs once at `use` time. It is useful for setting `PATH` entries or other environment variables your module depends on.
+</Note>
+
+## File-based modules
+
+A `.nu` file is automatically treated as a module. Its name (without `.nu`) becomes the module name.
+
+```nu
+# utils.nu
+export def greet [name: string] {
+    $"Hello, ($name)!"
+}
+
+export const VERSION = "1.0.0"
+
+export-env {
+    $env.UTILS_LOADED = "true"
+}
+```
+
+Import it by path:
+
+```nu
+use utils.nu
+greet "world"
+# => Hello, world!
+```
+
+Or by name if it is on `$env.NU_LIB_DIRS`:
+
+```nu
+use utils
+greet "world"
+```
+
+### Directory modules
+
+A directory with a `mod.nu` file is treated as a module. This allows you to split a large module across multiple files:
+
+```
+mylib/
+├── mod.nu        # re-exports from submodules
+├── string.nu
+└── math.nu
+```
+
+```nu
+# mylib/mod.nu
+export use string.nu *
+export use math.nu *
+```
+
+```nu
+use mylib
+mylib greet "world"
+```
+
+## Overlays
+
+Overlays are a layered namespace system. Activating an overlay brings its definitions into scope; deactivating it removes them. This is useful for virtual environments, per-project configurations, and temporary command sets.
+
+### `overlay use`
+
+Create an overlay from a module:
+
+```nu
+module spam { export def foo [] { "foo" } }
+overlay use spam
+foo
+# => foo
+```
+
+Rename the overlay with `as`:
+
+```nu
+module spam { export def foo [] { "foo" } }
+overlay use spam as spam_new
+foo
+# => foo
+```
+
+Add a prefix to all imported names:
+
+```nu
+overlay use --prefix spam
+spam foo
+```
+
+### `overlay hide`
+
+Deactivate the most recently activated overlay:
+
+```nu
+module spam { export-env { $env.FOO = "foo" } }
+overlay use spam
+overlay hide
+```
+
+Deactivate a named overlay:
+
+```nu
+overlay use spam
+overlay hide spam
+```
+
+Keep commands you defined while the overlay was active:
+
+```nu
+module spam { export def foo [] { "foo" } }
+overlay use spam
+def bar [] { "bar" }
+overlay hide spam --keep-custom
+bar
+# => bar (still available; foo is gone)
+```
+
+Keep specific environment variables when hiding:
+
+```nu
+overlay new spam
+cd some-dir
+overlay hide --keep-env [PWD] spam
+```
+
+### Loading overlays from files
+
+```nu
+'export-env { $env.FOO = "foo" }' | save spam.nu
+overlay use spam.nu
+$env.FOO
+# => foo
+
+overlay hide spam
+```
+
+<Tip>
+Use overlays to implement per-project environments. Create a `dev.nu` in each project with project-specific commands and `export-env` blocks, then activate it with `overlay use dev.nu`.
+</Tip>
+
+## Module organization example
+
+<CodeGroup>
+
+```nu greetings.nu
+# A module that provides greeting utilities.
+
+export const DEFAULT_GREETING = "Hello"
+
+export def greet [
+    name: string
+    --greeting: string = $DEFAULT_GREETING
+] {
+    $"($greeting), ($name)!"
+}
+
+export alias hi = greet --greeting "Hi"
+
+export-env {
+    $env.GREETINGS_LOADED = "true"
+}
+```
+
+```nu session
+use greetings.nu *
+
+greet "Alice"
+# => Hello, Alice!
+
+hi "Bob"
+# => Hi, Bob!
+
+$env.GREETINGS_LOADED
+# => true
+```
+
+</CodeGroup>

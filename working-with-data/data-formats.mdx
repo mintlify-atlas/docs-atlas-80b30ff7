@@ -1,0 +1,405 @@
+---
+title: "Data formats"
+description: "Read from and write to JSON, CSV, TOML, YAML, XML, NUON, MessagePack, and more using Nushell's format conversion commands."
+---
+
+Nushell can parse many common data formats into structured values and serialize them back. The `from <format>` commands convert text or bytes into Nushell values; the `to <format>` commands do the reverse. `open` calls the right `from` command automatically based on the file extension.
+
+---
+
+## JSON
+
+<Tabs>
+  <Tab title="from json">
+
+```nu
+# Parse a JSON string
+'{ "a": 1 }' | from json
+# => {a: 1}
+
+# Parse an object with an array
+'{ "a": 1, "b": [1, 2] }' | from json
+# => {a: 1, b: [1 2]}
+
+# Strict mode — disallows comments and trailing commas
+'{ "a": 1, "b": 2 }' | from json --strict
+
+# Line-delimited JSON (one object per line)
+'{ "a": 1 }
+{ "b": 2 }' | from json --objects
+# => [{a: 1} {b: 2}]
+
+# Parse a file
+open data.json
+```
+
+  </Tab>
+  <Tab title="to json">
+
+```nu
+# Default (pretty-printed with 2-space indent)
+{name: "Alice", scores: [10 20 30]} | to json
+
+# Compact output (no whitespace)
+{name: "Alice"} | to json --raw
+
+# Custom indentation
+{name: "Alice"} | to json --indent 4
+
+# Tab-indented
+{name: "Alice"} | to json --tabs 1
+
+# Round-trip: open, modify, save back
+open data.json
+| update name "Bob"
+| save --force data.json
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## CSV / TSV
+
+<Tabs>
+  <Tab title="from csv">
+
+```nu
+# Parse a CSV string
+"ColA,ColB\n1,2" | from csv
+# => [{ColA: 1, ColB: 2}]
+
+# Custom separator
+open data.txt | from csv --separator ';'
+
+# No header row — columns named column0, column1, ...
+open data.txt | from csv --noheaders
+
+# Ignore lines starting with #
+open data.txt | from csv --comment '#'
+
+# Allow variable number of columns per row
+"ColA,ColB\n1,2\n3,4,5" | from csv --flexible
+
+# Trim whitespace from headers and values
+open data.txt | from csv --trim all
+
+# Parse a file directly
+open data.csv
+```
+
+  </Tab>
+  <Tab title="to csv">
+
+```nu
+# Serialize a table to CSV
+[[foo bar]; [1 2]] | to csv
+# => "foo,bar\n1,2\n"
+
+# Custom separator
+[[foo bar]; [1 2]] | to csv --separator ';'
+# => "foo;bar\n1;2\n"
+
+# Without header row
+[[foo bar]; [1 2]] | to csv --noheaders
+
+# Select and order columns
+[[foo bar baz]; [1 2 3]] | to csv --columns [baz foo]
+# => "baz,foo\n3,1\n"
+
+# Write to file
+open input.csv | where score > 80 | save output.csv
+```
+
+  </Tab>
+  <Tab title="TSV">
+
+```nu
+# from tsv — tab-separated
+open data.tsv
+
+# to tsv
+[[name score]; [Alice 95] [Bob 87]] | to tsv
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## TOML
+
+<Tabs>
+  <Tab title="from toml">
+
+```nu
+# Parse a TOML string
+'a = 1' | from toml
+# => {a: 1}
+
+'a = 1
+b = [1, 2]' | from toml
+# => {a: 1, b: [1 2]}
+
+# Parse a file
+open Cargo.toml
+open Cargo.toml | get package.name
+```
+
+  </Tab>
+  <Tab title="to toml">
+
+```nu
+{name: "myproject", version: "0.1.0"} | to toml
+
+# Read, modify, save
+open Cargo.toml
+| upsert package.version "1.0.0"
+| save --force Cargo.toml
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## YAML
+
+<Tabs>
+  <Tab title="from yaml">
+
+```nu
+# Parse YAML (both .yaml and .yml are accepted)
+'name: Alice
+age: 30' | from yaml
+# => {name: "Alice", age: 30}
+
+# Parse a YAML file
+open config.yaml
+open config.yml
+
+# Extract a value
+open config.yaml | get database.host
+```
+
+  </Tab>
+  <Tab title="to yaml">
+
+```nu
+{name: "Alice", scores: [10 20 30]} | to yaml
+
+# Round-trip
+open config.yaml
+| update debug false
+| save --force config.yaml
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## XML
+
+<Tabs>
+  <Tab title="from xml">
+
+XML is parsed into a record with three fields: `tag`, `attrs`, and `content`.
+
+```nu
+'<?xml version="1.0" encoding="UTF-8"?>
+<note>
+  <remember>Event</remember>
+</note>' | from xml
+
+# The result is a nested record:
+# {tag: "note", attrs: {}, content: [{tag: "remember", attrs: {}, content: [{tag: null, attrs: null, content: "Event"}]}]}
+
+# Open an XML file
+open config.xml
+
+# Traverse the structure
+open pom.xml | get content | where tag == "dependencies" | first
+```
+
+Every XML entry is a record with `tag` (element name), `attrs` (attribute record), and `content` (child list or text string).
+
+  </Tab>
+  <Tab title="to xml">
+
+```nu
+{
+  tag: "note"
+  attrs: {}
+  content: [{
+    tag: "remember"
+    attrs: {}
+    content: [{tag: null attrs: null content: "Event"}]
+  }]
+} | to xml
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## NUON — Nushell Object Notation
+
+NUON is Nushell's native serialization format. It is a strict superset of JSON that also supports Nushell-specific types like dates, durations, filesizes, ranges, binary literals, and cell paths. NUON files can be opened directly with `open`.
+
+<Tabs>
+  <Tab title="from nuon">
+
+```nu
+'{ a:1 }' | from nuon
+# => {a: 1}
+
+'{ a:1, b: [1, 2] }' | from nuon
+# => {a: 1, b: [1 2]}
+
+# Raw (no spaces) format is also valid
+'{a:1,b:[1,2]}' | from nuon
+# => {a: 1, b: [1 2]}
+
+# Open a NUON file
+open settings.nuon
+```
+
+  </Tab>
+  <Tab title="to nuon">
+
+```nu
+# Default format
+{a: 1, b: [1 2]} | to nuon
+
+# Compact (no whitespace)
+{a: 1, b: [1 2]} | to nuon --raw
+
+# Indented (4 spaces)
+{a: 1, b: [1 2]} | to nuon --indent 4
+
+# Tab-indented
+{a: 1, b: [1 2]} | to nuon --tabs 1
+
+# Use raw string syntax for strings with special characters
+{path: 'C:\Users\Alice'} | to nuon --raw-strings
+
+# Round-trip
+open settings.nuon | update theme "dark" | save --force settings.nuon
+```
+
+  </Tab>
+</Tabs>
+
+<Note>
+NUON natively represents Nushell types that JSON cannot: `3.5mb`, `1hr 30min`, `2024-01-15`, `0x[DEADBEEF]`, and `1..10`. These round-trip without loss through `to nuon` / `from nuon`.
+</Note>
+
+---
+
+## MessagePack
+
+MessagePack is a compact binary serialization format. Nushell reads and writes it as binary data.
+
+<Tabs>
+  <Tab title="from msgpack">
+
+```nu
+# Read a MessagePack binary value
+0x[93A3666F6F2AC2] | from msgpack
+# => ["foo", 42, false]
+
+# Multiple objects
+0x[81A76E757368656C6CA5726F636B73A9736572696F75736C79] | from msgpack --objects
+# => [{nushell: "rocks"} "seriously"]
+
+# From a file
+open data.msgpack | from msgpack
+```
+
+  </Tab>
+  <Tab title="to msgpack">
+
+```nu
+# Serialize to MessagePack binary
+["foo" 42 false] | to msgpack
+
+# Round-trip
+open data.msgpack | from msgpack | update version 2 | to msgpack | save --force data.msgpack
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## Markdown
+
+`to md` converts a Nushell table or value into a Markdown string.
+
+```nu
+# Table to Markdown table
+[[name score]; [Alice 95] [Bob 87]] | to md
+# => | name | score |\n| ---- | ----- |\n| Alice | 95 |\n| Bob | 87 |
+
+# Pretty-print (aligned columns)
+[[name score]; [Alice 95] [Bob 87]] | to md --pretty
+
+# Treat each row as a Markdown element
+[{h1: "Title"} {h2: "Section"} "Some paragraph text"] | to md --per-element
+```
+
+---
+
+## Round-trip workflows
+
+```nu
+# Read JSON → filter → write back
+open users.json
+| where active == true
+| save active_users.json
+
+# Convert CSV to JSON
+open data.csv | to json | save data.json
+
+# Convert TOML to YAML
+open Cargo.toml | to yaml | save Cargo.yaml
+
+# Read a NUON config, change a value, save
+open ~/.config/nushell/settings.nuon
+| update colors.background "#1e1e2e"
+| to nuon --indent 2
+| save --force ~/.config/nushell/settings.nuon
+
+# Merge two JSON files
+let a = open a.json
+let b = open b.json
+$a | merge $b | save --force merged.json
+
+# Process multiple CSV files and aggregate results
+glob *.csv | each {|f|
+  open $f | insert source ($f | path basename)
+} | flatten | to json | save combined.json
+```
+
+---
+
+## Format support summary
+
+| Format | `from` command | `to` command | Extension(s) |
+|--------|---------------|-------------|-------------|
+| JSON | `from json` | `to json` | `.json` |
+| CSV | `from csv` | `to csv` | `.csv` |
+| TSV | `from tsv` | `to tsv` | `.tsv` |
+| TOML | `from toml` | `to toml` | `.toml` |
+| YAML | `from yaml` | `to yaml` | `.yaml`, `.yml` |
+| XML | `from xml` | `to xml` | `.xml` |
+| NUON | `from nuon` | `to nuon` | `.nuon` |
+| MessagePack | `from msgpack` | `to msgpack` | `.msgpack` |
+| Markdown | — | `to md` | — |
+
+<Tip>
+`open` selects the right `from` command automatically. You only need to call `from <format>` explicitly when parsing text that arrives through a pipeline without a file extension context.
+</Tip>

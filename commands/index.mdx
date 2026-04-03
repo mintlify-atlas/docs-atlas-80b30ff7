@@ -1,0 +1,109 @@
+---
+title: "Command reference"
+description: "An overview of Nushell's built-in command system, organized by category."
+---
+
+Nushell ships with a large standard library of built-in commands. Every command accepts typed pipeline input, returns typed pipeline output, and is discoverable from within the shell itself.
+
+## Getting help
+
+The fastest way to explore commands is directly in the shell.
+
+```nu
+# List every built-in command
+help commands
+
+# Show help for a specific command
+help where
+help str trim
+help to json
+```
+
+Each help page shows the command's description, accepted input types, flags, positional arguments, and runnable examples.
+
+<Tip>
+  You can also append `--help` to any command: `ls --help`, `sort-by --help`, etc.
+</Tip>
+
+## Command categories
+
+<CardGroup cols={2}>
+  <Card title="Filters" icon="filter" href="/commands/filters">
+    `where`, `select`, `get`, `each`, `sort-by`, `group-by`, `reduce`, `flatten`, and more. The core tools for querying and transforming structured data.
+  </Card>
+  <Card title="Math" icon="calculator" href="/commands/math">
+    `math sum`, `math avg`, `math min`, `math max`, `math round`, `math sqrt`, and more. Aggregate and compute over lists and table columns.
+  </Card>
+  <Card title="Filesystem" icon="folder" href="/commands/filesystem">
+    `ls`, `cd`, `open`, `save`, `rm`, `cp`, `mv`, `mkdir`, `glob`, `watch`, `du`, and `start`. Work with files and directories.
+  </Card>
+  <Card title="System" icon="server" href="/commands/system">
+    `ps`, `sys`, `exec`, `complete`, `which`, `whoami`, and `uname`. Inspect and interact with the operating system.
+  </Card>
+  <Card title="Strings" icon="font" href="/commands/strings">
+    `str contains`, `str replace`, `str trim`, `str length`, `parse`, `split row`, `format date`, `ansi`, and more.
+  </Card>
+  <Card title="Formats" icon="file-json" href="/commands/formats">
+    `from json`, `from csv`, `to toml`, `to yaml`, and every other format conversion command. Read and write structured file formats.
+  </Card>
+</CardGroup>
+
+## How commands work
+
+Commands in Nushell are pipeline-oriented. Output from one command flows directly as input to the next.
+
+```nu
+# Each step narrows or transforms the data
+ls
+| where size > 10kb
+| select name size modified
+| sort-by modified --reverse
+```
+
+Most commands accept a **rest** or **cell path** argument so you can target nested data:
+
+```nu
+# Access deeply nested values
+open package.json | get dependencies.typescript
+```
+
+## Discovering commands
+
+Use `help commands` with filtering to find commands by keyword:
+
+```nu
+# Find all commands related to strings
+help commands | where category == "strings"
+
+# Find all commands that mention "sort"
+help commands | where name =~ "sort"
+```
+
+You can also use `which` to check whether an alias, custom command, or built-in is available:
+
+```nu
+which ls
+which git
+```
+
+## Input and output types
+
+Every command declares the types it accepts and produces. You can inspect them:
+
+```nu
+help commands | select name input_output | first 10
+```
+
+Common types you will encounter:
+
+| Type | Description |
+|------|-------------|
+| `list<any>` | An ordered sequence of values |
+| `table` | A list of records (rows with named columns) |
+| `record` | A set of named key-value pairs |
+| `string` | UTF-8 text |
+| `int` / `float` | Numeric values |
+| `duration` | Time spans (e.g., `2wk`, `3sec`) |
+| `filesize` | Byte counts (e.g., `1mb`, `512kb`) |
+| `date` | Date-time values |
+| `binary` | Raw byte sequences |

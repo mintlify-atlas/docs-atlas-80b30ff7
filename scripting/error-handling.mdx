@@ -1,0 +1,272 @@
+---
+title: 'Error handling'
+description: 'Handle errors in Nushell with try/catch, create custom errors with error make, and control error propagation.'
+---
+
+Nushell errors are structured values with messages, optional labels, spans, help text, and inner errors. You can catch them with `try`/`catch`, create them with `error make`, and suppress them with `do --ignore-errors`.
+
+## `try` / `catch`
+
+`try` runs a block and, if it fails, runs an optional `catch` closure:
+
+```nu
+try { 1 / 0 }
+# silently swallows the error
+```
+
+Return a fallback value on failure:
+
+```nu
+try { 1 / 0 } catch { 'divided by zero' }
+# => divided by zero
+```
+
+Inspect the error in the `catch` closure by accepting a parameter:
+
+```nu
+try { 1 / 0 } catch { |err| $err.msg }
+```
+
+The `err` value is a record with at least a `msg` field. It may also contain `debug`, `raw`, and other fields depending on the error type.
+
+### `finally`
+
+Run a block regardless of whether the `try` block succeeded or failed:
+
+```nu
+try { 1 / 0 } catch { |err| print $err.msg } finally { 'clean' }
+```
+
+<Note>
+`finally` runs after both the `try` block and any `catch` closure. It is useful for cleanup that must happen regardless of outcome.
+</Note>
+
+## `error make`
+
+Use `error make` to raise a custom error from a command or script.
+
+### Simple string error
+
+```nu
+error make 'my error message'
+```
+
+### Record-based error
+
+Pass a record with a required `msg` field:
+
+```nu
+error make {msg: 'my error message'}
+```
+
+### Errors with labels and spans
+
+Add `labels` to point the error arrow at a specific span in the source. Use `metadata` to get the span of a variable:
+
+```nu
+def foo [x: int, y: int] {
+    let z = $x + $y
+    error make {
+        msg: "an error for foo just occurred"
+        labels: [
+            {text: "one" span: (metadata $x).span}
+            {text: "two" span: (metadata $y).span}
+        ]
+        help: "some help for the user"
+        inner: [
+            {msg: "an inner error" labels: [{text: "" span: (metadata $y).span}]}
+        ]
+    }
+}
+```
+
+### `error make` fields
+
+<AccordionGroup>
+  <Accordion title="msg (required)">
+    The main error message string. Always required.
+    ```nu
+    error make {msg: "something went wrong"}
+    ```
+  </Accordion>
+  <Accordion title="labels">
+    A list of `{text, span}` records. Each label points an arrow at a location in source code.
+    ```nu
+    error make {
+        msg: "bad value"
+        labels: [{text: "here" span: (metadata $x).span}]
+    }
+    ```
+  </Accordion>
+  <Accordion title="help">
+    A hint string shown below the error. Use it to tell the user how to fix the problem.
+    ```nu
+    error make {msg: "wrong type" help: "pass an integer instead"}
+    ```
+  </Accordion>
+  <Accordion title="code">
+    An error code string, e.g. `"myapp::validation::range"`.
+    ```nu
+    error make {msg: "out of range" code: "myapp::range"}
+    ```
+  </Accordion>
+  <Accordion title="url">
+    A URL for further documentation about the error.
+    ```nu
+    error make {msg: "config error" url: "https://example.com/docs/config"}
+    ```
+  </Accordion>
+  <Accordion title="inner">
+    A list of nested error records. Used to chain related errors.
+    ```nu
+    error make {
+        msg: "outer error"
+        inner: [{msg: "inner cause"}]
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Unspanned errors
+
+Use `--unspanned` (`-u`) to omit the source location labels from the output:
+
+```nu
+error make --unspanned {msg: "something went wrong"}
+```
+
+## Chaining errors
+
+You can chain errors through `try`/`catch` pipelines. When an error from a `catch` block is passed to `error make`, it is added as an `inner` error:
+
+```nu
+try { error make "foo" } catch { error make "bar" }
+```
+
+Using arguments explicitly:
+
+```nu
+try {
+    error make "foo"
+} catch {|err|
+    print 'We got an error that will be chained!'
+    error make {msg: "bar" inner: [$err]}
+}
+```
+
+## `$env.LAST_EXIT_CODE`
+
+When an external command runs, Nushell stores its exit code in `$env.LAST_EXIT_CODE`:
+
+```nu
+^ls /nonexistent
+$env.LAST_EXIT_CODE
+# => 1 (or another non-zero code depending on the OS)
+```
+
+Use this to check whether an external command succeeded without triggering an error:
+
+```nu
+do --ignore-errors { ^false }
+$env.LAST_EXIT_CODE
+# => 1
+```
+
+## `do --ignore-errors`
+
+`do` runs a closure with pipeline input. The `--ignore-errors` flag suppresses both shell errors and non-zero exit codes from external commands:
+
+```nu
+do --ignore-errors { thisisnotarealcommand }
+# no error raised
+```
+
+This is useful when you want to attempt an operation and handle the absence of output rather than catching an error explicitly:
+
+```nu
+let result = do --ignore-errors { open missing-file.txt }
+if ($result | is-empty) {
+    print "File not found"
+}
+```
+
+<Warning>
+`do --ignore-errors` swallows all errors silently. Prefer `try`/`catch` when you need to inspect or report the error.
+</Warning>
+
+## `do --capture-errors`
+
+Use `--capture-errors` to abort the pipeline if an external program returns a non-zero exit code:
+
+```nu
+do --capture-errors { nu --commands 'exit 1' } | myscarycommand
+```
+
+Without `--capture-errors`, a non-zero exit code from an external command does not stop the pipeline.
+
+## Propagating errors
+
+In a `def` body, any unhandled error propagates to the caller. You do not need to do anything special — just let it through:
+
+```nu
+def read-config [path: path] {
+    open $path | from toml
+}
+```
+
+If `open` or `from toml` fails, the error propagates to whoever called `read-config`.
+
+To add context before propagating:
+
+```nu
+def read-config [path: path] {
+    try {
+        open $path | from toml
+    } catch {|err|
+        error make {
+            msg: $"Failed to read config from ($path)"
+            inner: [$err]
+        }
+    }
+}
+```
+
+## Complete example
+
+<CodeGroup>
+
+```nu validator.nu
+# Validate that a value is within a range.
+def validate-range [
+    value: int
+    min: int
+    max: int
+] {
+    if $value < $min or $value > $max {
+        error make {
+            msg: $"Value ($value) is out of range"
+            help: $"Expected a value between ($min) and ($max)"
+            labels: [
+                {text: "this value" span: (metadata $value).span}
+            ]
+        }
+    }
+    $value
+}
+```
+
+```nu session
+# Catch and report a validation error
+try {
+    validate-range 150 0 100
+} catch {|err|
+    print $"Caught: ($err.msg)"
+}
+# => Caught: Value 150 is out of range
+
+# Valid input passes through
+validate-range 50 0 100
+# => 50
+```
+
+</CodeGroup>

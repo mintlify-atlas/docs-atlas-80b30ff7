@@ -1,0 +1,237 @@
+---
+title: "Installation"
+description: "Install Nushell on Windows, macOS, or Linux using a package manager, pre-built binary, or by building from source."
+---
+
+Nushell runs on Windows, macOS, and Linux. Choose the method that suits your platform and workflow.
+
+<Tabs>
+  <Tab title="macOS">
+    <Steps>
+      <Step title="Install with Homebrew">
+        The fastest way to install Nu on macOS is Homebrew:
+
+        ```bash
+        brew install nushell
+        ```
+
+        Homebrew handles installation and future upgrades. Once complete, the `nu` binary is available in your `PATH`.
+      </Step>
+      <Step title="Verify the installation">
+        Open a terminal and run:
+
+        ```bash
+        nu --version
+        ```
+
+        You should see the installed version number printed to stdout.
+      </Step>
+      <Step title="Launch Nu">
+        Start an interactive Nu session:
+
+        ```bash
+        nu
+        ```
+
+        You will see the Nu prompt. Type `version` for full build details, or `exit` to return to your previous shell.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Windows">
+    <Steps>
+      <Step title="Install with winget">
+        The recommended method on Windows is the Windows Package Manager:
+
+        ```powershell
+        winget install nushell
+        ```
+
+        After installation, `nu` is available in your `PATH` for any new terminal session.
+      </Step>
+      <Step title="Alternative: Scoop">
+        If you use Scoop, Nu is available in the `main` bucket:
+
+        ```powershell
+        scoop install nu
+        ```
+      </Step>
+      <Step title="Verify the installation">
+        Open a new PowerShell or Command Prompt window and run:
+
+        ```powershell
+        nu --version
+        ```
+      </Step>
+      <Step title="Launch Nu">
+        Start an interactive Nu session from any terminal:
+
+        ```powershell
+        nu
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Linux">
+    <Steps>
+      <Step title="Install with your package manager">
+        Nu is available in many Linux package repositories. Choose the one for your distribution:
+
+        <CodeGroup>
+
+        ```bash apt (Debian / Ubuntu)
+        # Nu may be available via apt on recent Debian/Ubuntu releases
+        sudo apt install nushell
+        ```
+
+        ```bash Homebrew (Linux)
+        brew install nushell
+        ```
+
+        ```bash Cargo (all distros)
+        cargo install nu
+        ```
+
+        </CodeGroup>
+
+        <Note>
+          Package availability varies by distribution and version. Check [repology.org/project/nushell](https://repology.org/project/nushell/versions) for the current packaging status across all repositories.
+        </Note>
+      </Step>
+      <Step title="Verify the installation">
+        ```bash
+        nu --version
+        ```
+      </Step>
+      <Step title="Launch Nu">
+        ```bash
+        nu
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Install with Cargo (all platforms)
+
+If you have Rust installed, you can install the latest released Nu from [crates.io](https://crates.io/crates/nu):
+
+<Steps>
+  <Step title="Install Rust">
+    If you do not have Rust installed, get it from [rustup.rs](https://rustup.rs):
+
+    ```bash
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+    ```
+
+    Ensure the Rust toolchain is up to date:
+
+    ```bash
+    rustup update stable
+    ```
+  </Step>
+  <Step title="Install Nu via Cargo">
+    ```bash
+    cargo install nu
+    ```
+
+    This compiles Nu from source and places the `nu` binary in `~/.cargo/bin`, which Cargo adds to your `PATH` automatically.
+
+    <Tip>
+      To install with all optional features enabled (SQLite support, extra formats, and more), run:
+
+      ```bash
+      cargo install nu --features=extra
+      ```
+    </Tip>
+  </Step>
+  <Step title="Verify the installation">
+    ```bash
+    nu --version
+    ```
+  </Step>
+</Steps>
+
+## Build from source
+
+To build the latest development version directly from the repository:
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/nushell/nushell.git
+    cd nushell
+    ```
+  </Step>
+  <Step title="Build with Cargo">
+    ```bash
+    cargo build --release
+    ```
+
+    The compiled binary is written to `target/release/nu`.
+
+    <Note>
+      A full release build requires several minutes on first run while dependencies compile. Subsequent builds are faster due to Cargo's incremental compilation.
+    </Note>
+  </Step>
+  <Step title="Run the binary">
+    ```bash
+    ./target/release/nu
+    ```
+
+    Or add `target/release/` to your `PATH` so `nu` is available system-wide.
+  </Step>
+</Steps>
+
+## Verifying your installation
+
+Once Nu is installed by any method, confirm it is working:
+
+```bash
+nu --version
+```
+
+You can also launch the interactive shell and run `version` for full build information:
+
+```nu
+version
+# => ╭────────────────────┬────────────────────────────────────────────╮
+# => │ version            │ 0.111.1                                    │
+# => │ branch             │ main                                       │
+# => │ commit_hash        │ abc1234                                    │
+# => │ build_os           │ linux-x86_64                               │
+# => │ build_target       │ x86_64-unknown-linux-gnu                   │
+# => │ rust_version       │ rustc 1.82.0                               │
+# => │ features           │ extra, sqlite, ...                         │
+# => ╰────────────────────┴────────────────────────────────────────────╯
+```
+
+## Configuration
+
+On first launch, Nu creates default configuration files. To find where your `config.nu` lives:
+
+```nu
+$nu.config-path
+```
+
+The default configurations are based on the files in the [nu-utils default_files](https://github.com/nushell/nushell/tree/main/crates/nu-utils/src/default_files) directory. Edit `config.nu` and `env.nu` in that location to customize your shell.
+
+## Using Nu in GitHub Actions
+
+To use Nu in a GitHub Actions workflow, the community-maintained [setup-nu](https://github.com/marketplace/actions/setup-nu) action handles installation:
+
+```yaml
+- uses: hustcer/setup-nu@v3
+  with:
+    version: '0.111.1'
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Build your first pipelines and learn the structured data model.
+  </Card>
+  <Card title="Introduction" icon="book-open" href="/introduction">
+    Understand Nushell's philosophy and how it differs from traditional shells.
+  </Card>
+</CardGroup>

@@ -1,0 +1,155 @@
+---
+title: "Environment variables"
+description: "How to set, scope, and manage environment variables in Nushell, including PATH manipulation, env.nu, and the difference between $env.config and regular env vars."
+---
+
+In Nushell, environment variables are stored in the `$env` record. Unlike traditional shells that maintain a flat string map, Nushell lets environment variables hold any typed value — strings, integers, lists, or records. When Nushell passes values to external commands, it converts them to strings automatically.
+
+## Setting environment variables
+
+Assign a value to any key inside `$env`:
+
+```nu
+$env.MY_VAR = "hello"
+$env.MY_VAR           # hello
+```
+
+Environment variables set this way persist for the rest of the current session. To make a variable permanent, add the assignment to `env.nu` or `config.nu`.
+
+## The `env.nu` file
+
+`env.nu` is loaded before `config.nu` at startup. Its original purpose was to set environment variables before the main config runs, but modern Nushell allows environment variables to be set anywhere — including directly in `config.nu`.
+
+The scaffold `env.nu` generated on first run is intentionally empty. Any assignments you add there are available when `config.nu` is evaluated:
+
+```nu
+# env.nu
+$env.MY_TOOL_HOME = "/opt/my-tool"
+$env.EDITOR = "nvim"
+```
+
+<Note>
+`env.nu` is loaded before `config.nu` and login.nu. If you need an environment variable to be available when your config evaluates, define it in `env.nu`.
+</Note>
+
+## Loading multiple variables at once
+
+`load-env` accepts a record and merges it into `$env`:
+
+```nu
+load-env {
+    GOPATH: "/home/user/go"
+    GOBIN: "/home/user/go/bin"
+    CGO_ENABLED: "0"
+}
+```
+
+This is useful when reading variables from a file or building them programmatically:
+
+```nu
+open .env | lines | parse "{key}={value}" | transpose -r | load-env
+```
+
+## Manipulating PATH
+
+`$env.PATH` is a list of strings in Nushell. Use standard list operations to modify it:
+
+```nu
+# Prepend a directory (highest priority)
+$env.PATH = ($env.PATH | prepend "/my/path")
+
+# Append a directory (lowest priority)
+$env.PATH = ($env.PATH | append "/my/other/path")
+
+# Remove a specific entry
+$env.PATH = ($env.PATH | where $it != "/path/to/remove")
+```
+
+On Windows, the equivalent variable is `$env.Path`.
+
+<Tip>
+Always prepend rather than replacing `PATH` entirely so you don't accidentally lose system paths.
+</Tip>
+
+## Scoped environment changes with `with-env`
+
+`with-env` runs a closure with a temporary set of environment variables. The changes do not persist after the closure returns:
+
+```nu
+with-env { NODE_ENV: "production" PORT: "8080" } {
+    node server.js
+}
+
+# NODE_ENV and PORT are no longer set here
+```
+
+This is useful in scripts when you need to call a command with specific variables without modifying the surrounding session.
+
+## Removing environment variables
+
+Use `hide-env` to remove a variable from the current scope:
+
+```nu
+hide-env MY_VAR
+$env.MY_VAR  # Error: MY_VAR is not set
+```
+
+`hide-env` is scope-aware: it only removes the variable in the current block. The variable is restored when the block exits.
+
+You can hide multiple variables at once:
+
+```nu
+hide-env MY_VAR ANOTHER_VAR
+```
+
+## `$env.config` vs regular env vars
+
+`$env.config` is a special structured record that Nushell reads to configure shell behaviour. It is not exported to external processes as an environment variable — it exists only inside Nushell.
+
+Regular environment variables like `$env.HOME` or `$env.EDITOR` are plain values that are inherited by child processes.
+
+```nu
+# $env.config controls Nushell itself — not visible to external commands
+$env.config.show_banner = false
+
+# $env.EDITOR is a regular env var — passed to child processes
+$env.EDITOR = "nvim"
+```
+
+## Accessing variable info
+
+Use `env` to view all current environment variables as a table:
+
+```nu
+env
+env | where name =~ "PATH"
+```
+
+To inspect a single variable:
+
+```nu
+$env.PATH | each { |p| $p }
+```
+
+## Examples from the default environment
+
+Nushell ships a `default_env.nu` that runs before your own `env.nu`. It sets the default prompt commands using environment variables:
+
+```nu
+# Default PROMPT_COMMAND from default_env.nu
+$env.PROMPT_COMMAND = {||
+    let dir = match (do -i { $env.PWD | path relative-to $nu.home-dir }) {
+        null => $env.PWD
+        ''   => '~'
+        $relative_pwd => ([~ $relative_pwd] | path join)
+    }
+
+    let path_color = (if (is-admin) { ansi red_bold } else { ansi green_bold })
+    let separator_color = (if (is-admin) { ansi light_red_bold } else { ansi light_green_bold })
+    let path_segment = $"($path_color)($dir)(ansi reset)"
+
+    $path_segment | str replace --all (char path_sep) $"($separator_color)(char path_sep)($path_color)"
+}
+```
+
+These assignments live in `$env` because the prompt is part of the environment, not the shell config record. See [Prompt and themes](/configuration/prompt-and-themes) for how to customise them.

@@ -1,0 +1,127 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "Nushell",
+  "projectDescription": "A modern, cross-platform shell that treats data as structured values rather than raw text streams, enabling powerful pipelines and functional data manipulation.",
+  "theme": "palm",
+  "primaryColor": "#4c9b04",
+  "lightColor": null,
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/data-types",
+              "concepts/pipelines",
+              "concepts/variables-and-scoping",
+              "concepts/operators"
+            ]
+          },
+          {
+            "group": "Working with Data",
+            "pages": [
+              "working-with-data/filters-and-pipelines",
+              "working-with-data/strings-and-text",
+              "working-with-data/filesystem",
+              "working-with-data/data-formats"
+            ]
+          },
+          {
+            "group": "Scripting",
+            "pages": [
+              "scripting/defining-commands",
+              "scripting/control-flow",
+              "scripting/modules-and-overlays",
+              "scripting/error-handling"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/overview",
+              "configuration/environment",
+              "configuration/hooks",
+              "configuration/prompt-and-themes"
+            ]
+          },
+          {
+            "group": "Plugins",
+            "pages": [
+              "plugins/overview",
+              "plugins/installing-plugins",
+              "plugins/writing-plugins"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Command Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "commands/index"
+            ]
+          },
+          {
+            "group": "Filters & Pipelines",
+            "pages": [
+              "commands/filters",
+              "commands/math"
+            ]
+          },
+          {
+            "group": "Filesystem & System",
+            "pages": [
+              "commands/filesystem",
+              "commands/system"
+            ]
+          },
+          {
+            "group": "Data & Formats",
+            "pages": [
+              "commands/strings",
+              "commands/formats"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Structured data pipelines — every value is typed (int, string, record, table, list)",
+    "Cross-platform support for Windows, macOS, and Linux",
+    "Rich built-in commands: ls, ps, open, where, select, get, update, and more",
+    "First-class support for JSON, CSV, TOML, YAML, XML, and other formats via from/to commands",
+    "Functional scripting language with closures, pattern matching, modules, and overlays",
+    "Plugin system for extending the shell with custom commands via stdin/stdout JSON-RPC",
+    "LSP server for IDE integration (nu-lsp crate)",
+    "Configurable with hooks, prompt theming, keybindings, and color schemas",
+    "SQLite integration for database querying",
+    "NUON — Nushell Object Notation, a superset of JSON"
+  ],
+  "publicApiSurface": [
+    "nu (shell binary)",
+    "ls, cd, open, save, rm, cp, mv, mkdir, glob, watch",
+    "where, select, get, update, insert, reject, rename, merge, join",
+    "each, par-each, reduce, filter, find, group-by, sort-by, uniq, flatten",
+    "str contains, str replace, str split, str join, str trim, parse",
+    "from json, from csv, from toml, from yaml, from xml, from nuon",
+    "to json, to csv, to toml, to yaml, to xml, to nuon, to md",
+    "def, alias, module, use, export, overlay",
+    "let, mut, const, if, for, while, loop, match, try, do",
+    "Plugin trait (Rust), SimplePluginCommand trait, serve_plugin()",
+    "EngineInterface, EvaluatedCall, LabeledError (plugin SDK types)"
+  ]
+}

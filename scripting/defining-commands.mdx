@@ -1,0 +1,301 @@
+---
+title: 'Defining commands'
+description: 'Create custom commands in Nushell using def, configure parameters with types and defaults, write closures, and create aliases.'
+---
+
+Custom commands let you package reusable logic into named, typed units. Nushell uses `def` for named commands, closures for anonymous functions, and `alias` for short names.
+
+## Basic command definition
+
+The `def` keyword takes a name, a parameter list inside `[]`, and a body inside `{}`.
+
+```nu
+def say-hi [] { echo 'hi' }
+say-hi
+# => hi
+```
+
+Add parameters by listing them inside the brackets:
+
+```nu
+def say-sth [sth: string] { echo $sth }
+say-sth hi
+# => hi
+```
+
+## Parameter types
+
+Annotate parameters with a type after a colon. Passing the wrong type is a parse-time error.
+
+```nu
+def add [x: int, y: int] {
+    $x + $y
+}
+
+add 3 5
+# => 8
+```
+
+Common type annotations include `string`, `int`, `float`, `bool`, `list`, `record`, `path`, `duration`, `filesize`, and `any`.
+
+### Input/output types
+
+Commands can declare the types they accept from the pipeline and the type they produce. Use `[]: input_type -> output_type` syntax between the parameter list and the body:
+
+```nu
+def only_int []: int -> int { $in }
+42 | only_int
+# => 42
+```
+
+## Optional parameters
+
+Mark a parameter optional by wrapping it in a second pair of parens or by giving it a default value. Parameters without defaults that come after required ones are optional:
+
+<Tabs>
+  <Tab title="Optional parameter">
+```nu
+def greet [name: string, greeting?: string] {
+    if ($greeting | is-empty) {
+        $"Hello, ($name)!"
+    } else {
+        $"($greeting), ($name)!"
+    }
+}
+
+greet "world"
+# => Hello, world!
+greet "world" "Hi"
+# => Hi, world!
+```
+  </Tab>
+  <Tab title="Default value">
+```nu
+def greet [name: string, greeting: string = "Hello"] {
+    $"($greeting), ($name)!"
+}
+
+greet "world"
+# => Hello, world!
+greet "world" "Hey"
+# => Hey, world!
+```
+  </Tab>
+</Tabs>
+
+## Rest parameters
+
+Collect any number of trailing arguments into a list with `...`:
+
+```nu
+def sum [...nums: int] {
+    $nums | math sum
+}
+
+sum 1 2 3 4
+# => 10
+```
+
+## Flag parameters
+
+Flags start with `--`. They are optional by default and evaluate to `true` when present.
+
+```nu
+def build [--release] {
+    if $release {
+        print "Building in release mode"
+    } else {
+        print "Building in debug mode"
+    }
+}
+
+build
+# => Building in debug mode
+
+build --release
+# => Building in release mode
+```
+
+Flags can also carry a value:
+
+```nu
+def connect [--host: string = "localhost", --port: int = 8080] {
+    print $"Connecting to ($host):($port)"
+}
+
+connect --host example.com --port 443
+```
+
+Add a short flag alias with a single character in parentheses after the long name:
+
+```nu
+def compress [--level (-l): int = 6] {
+    print $"Compression level: ($level)"
+}
+
+compress -l 9
+```
+
+## The `--env` flag
+
+By default, environment changes inside a command are scoped and do not affect the caller. Add `--env` to propagate them:
+
+```nu
+def --env gohome [] { cd ~ }
+gohome
+# $env.PWD is now ~
+```
+
+```nu
+def --env set-bar [] { $env.BAR = "BAZ" }
+set-bar
+$env.BAR
+# => BAZ
+```
+
+## The `--wrapped` flag
+
+Use `--wrapped` with a rest parameter to pass unknown flags and arguments through to an external command:
+
+```nu
+def --wrapped my-echo [...rest] { ^echo ...$rest }
+my-echo -e 'spam\tspam'
+# => spam	spam
+```
+
+<Note>
+`--wrapped` requires a rest-like (`...rest`) parameter in the signature.
+</Note>
+
+## Documenting commands
+
+Place a comment directly above `def` to document the command. This description appears in `help`:
+
+```nu
+# Greet a person by name.
+def greet [
+    name: string  # The person to greet
+    --loud         # Use uppercase
+] {
+    let msg = $"Hello, ($name)!"
+    if $loud { $msg | str upcase } else { $msg }
+}
+```
+
+Running `help greet` will show:
+
+```
+Greet a person by name.
+
+Usage:
+  > greet {flags} <name>
+
+Flags:
+  --loud - Use uppercase
+
+Parameters:
+  name <string>: The person to greet
+```
+
+## Closures and anonymous functions
+
+A closure is an anonymous block that can capture variables from its surrounding scope:
+
+```nu
+let double = {|x| $x * 2}
+do $double 5
+# => 10
+```
+
+Closures are first-class values. You can store them in variables, pass them to commands, and call them with `do`:
+
+```nu
+let text = "I am enclosed"
+let hello = {|| echo $text}
+do $hello
+# => I am enclosed
+```
+
+Closures accept typed parameters the same way `def` does:
+
+```nu
+do {|x: int| 100 + $x} 77
+# => 177
+```
+
+A default parameter value works too:
+
+```nu
+77 | do {|x = 100| $x + $in}
+# => 177
+```
+
+### Closures as pipeline elements
+
+Closures are commonly used with `each`, `filter`, `reduce`, and similar commands:
+
+```nu
+[1 2 3 4 5] | each {|n| $n * $n}
+# => [1, 4, 9, 16, 25]
+
+[1 2 3 4 5] | filter {|n| $n mod 2 == 0}
+# => [2, 4]
+```
+
+## Aliases
+
+Use `alias` to create a short name for a command and its flags:
+
+```nu
+alias ll = ls -l
+ll
+```
+
+Aliases can include flags and partial arguments:
+
+```nu
+alias grep-nu = grep --color=always
+```
+
+<Tip>
+Aliases are expanded at parse time, so they work everywhere a command name works. They cannot add new parameters — for that, use `def`.
+</Tip>
+
+## Putting it together
+
+<CodeGroup>
+
+```nu greet.nu
+# Greet one or more people.
+#
+# Optionally add a custom greeting and shout mode.
+def greet [
+    ...names: string  # People to greet
+    --greeting (-g): string = "Hello"  # Custom greeting
+    --shout            # Uppercase output
+] {
+    for name in $names {
+        let msg = $"($greeting), ($name)!"
+        if $shout {
+            print ($msg | str upcase)
+        } else {
+            print $msg
+        }
+    }
+}
+```
+
+```nu session
+greet Alice Bob
+# Hello, Alice!
+# Hello, Bob!
+
+greet --greeting "Hey" Alice Bob
+# Hey, Alice!
+# Hey, Bob!
+
+greet --shout Alice
+# HELLO, ALICE!
+```
+
+</CodeGroup>

@@ -1,0 +1,372 @@
+---
+title: "Formats"
+description: "Commands for converting between Nushell structured data and external file formats such as JSON, CSV, TOML, YAML, XML, and more."
+---
+
+Format commands come in two families: `from <format>` parses text or binary input into Nu values, and `to <format>` serializes Nu values into text or binary.
+
+<Tip>
+  `open` automatically selects the right `from` command based on a file's extension. `save` automatically selects the right `to` command.
+</Tip>
+
+<Tabs>
+  <Tab title="from — parsing">
+
+    ## `from` commands
+
+    Parse text or binary input into structured Nu values (tables, records, lists).
+
+    <AccordionGroup>
+
+      <Accordion title="from json — parse JSON">
+        Convert JSON text into a Nu record, list, or primitive value.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--objects` | `-o` | Treat each line as a separate JSON value |
+        | `--strict` | `-s` | Strict JSON compliance (disallows trailing commas, etc.) |
+
+        ```nu
+        '{ "a": 1 }' | from json
+        # → {a: 1}
+
+        '{ "a": 1, "b": [1, 2] }' | from json
+        # → {a: 1, b: [1, 2]}
+
+        # Parse newline-delimited JSON (NDJSON)
+        open data.ndjson | from json --objects
+        ```
+      </Accordion>
+
+      <Accordion title="from csv — parse CSV">
+        Parse comma-separated values text into a table.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--separator` | `-s` | Column separator character (default: `,`) |
+        | `--comment` | `-c` | Character that marks comment lines |
+        | `--quote` | `-q` | Quote character (default: `"`) |
+        | `--escape` | `-e` | Escape character for quoted strings |
+        | `--noheaders` | `-n` | Do not treat the first row as headers |
+        | `--flexible` | | Allow variable numbers of columns per row |
+        | `--trim` | | Trim whitespace from fields |
+
+        ```nu
+        "ColA,ColB\n1,2" | from csv
+        # → [{ColA: 1, ColB: 2}]
+
+        # TSV with no headers
+        open data.txt | from csv --separator "\t" --noheaders
+
+        # Flexible column count
+        "ColA,ColB\n1,2\n3,4,5" | from csv --flexible
+        ```
+      </Accordion>
+
+      <Accordion title="from tsv — parse TSV">
+        Parse tab-separated values text into a table. Accepts the same flags as `from csv`.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--comment` | `-c` | Comment character |
+        | `--noheaders` | `-n` | First row is not a header row |
+        | `--flexible` | | Allow variable column counts |
+        | `--trim` | | Trim whitespace |
+
+        ```nu
+        "foo\tbar\n1\t2" | from tsv
+        # → [{foo: 1, bar: 2}]
+        ```
+      </Accordion>
+
+      <Accordion title="from toml — parse TOML">
+        Parse TOML text into a Nu record.
+
+        ```nu
+        open Cargo.toml | from toml
+
+        '[package]\nname = "nu"\nversion = "0.1.0"' | from toml
+        ```
+      </Accordion>
+
+      <Accordion title="from yaml / from yml — parse YAML">
+        Parse YAML text into Nu values.
+
+        ```nu
+        open config.yaml | from yaml
+
+        "- a\n- b\n- c" | from yaml
+        # → ["a", "b", "c"]
+        ```
+      </Accordion>
+
+      <Accordion title="from xml — parse XML">
+        Parse XML text into a Nu record. Each XML element is represented as `{tag, attrs, content}`.
+
+        **Flags**
+
+        | Flag | Description |
+        |------|-------------|
+        | `--keep-comments` | Include comment nodes in the output |
+        | `--allow-dtd` | Allow parsing documents that include a DTD |
+
+        ```nu
+        open file.xml | from xml
+
+        '<root><item id="1">hello</item></root>' | from xml
+        ```
+      </Accordion>
+
+      <Accordion title="from nuon — parse NUON">
+        Parse NUON (Nushell Object Notation) text into Nu values. NUON is Nu's native serialization format.
+
+        ```nu
+        '{a: 1, b: [1 2 3]}' | from nuon
+        # → {a: 1, b: [1, 2, 3]}
+
+        open data.nuon | from nuon
+        ```
+      </Accordion>
+
+      <Accordion title="from msgpack — parse MessagePack">
+        Convert binary MessagePack data into Nu values.
+
+        **Flags**
+
+        | Flag | Description |
+        |------|-------------|
+        | `--objects` | Read multiple objects from the input |
+
+        ```nu
+        open --raw data.msgpack | from msgpack
+        ```
+
+        <Note>
+          MessagePack datetime extension types are read as Nu dates. Binary values become Nu binary.
+        </Note>
+      </Accordion>
+
+      <Accordion title="from ods — parse OpenDocument Spreadsheet">
+        Parse binary `.ods` (OpenDocument Spreadsheet) data into a record of tables, one key per sheet.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--sheets` | `-s` | List of sheet names to import |
+
+        ```nu
+        open --raw test.ods | from ods
+
+        open --raw test.ods | from ods --sheets [Sheet1]
+        ```
+      </Accordion>
+
+      <Accordion title="from xlsx — parse Excel">
+        Parse binary `.xlsx` (Excel) data into a record of tables, one key per sheet.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--sheets` | `-s` | List of sheet names to import |
+
+        ```nu
+        open --raw data.xlsx | from xlsx
+
+        open --raw data.xlsx | from xlsx --sheets [Sheet1 Sheet2]
+        ```
+      </Accordion>
+
+    </AccordionGroup>
+
+  </Tab>
+  <Tab title="to — serializing">
+
+    ## `to` commands
+
+    Serialize Nu values to text or binary formats.
+
+    <AccordionGroup>
+
+      <Accordion title="to json — serialize to JSON">
+        Convert Nu values into a JSON string.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--raw` | `-r` | Remove all whitespace (compact output) |
+        | `--indent` | `-i` | Number of spaces to use for indentation (default: 2) |
+        | `--tabs` | `-t` | Use tabs for indentation |
+
+        ```nu
+        [a b c] | to json
+        # → "[\n  \"a\",\n  \"b\",\n  \"c\"\n]"
+
+        # 4-space indent
+        [Joe Bob Sam] | to json --indent 4
+
+        # Compact / minified
+        [1 2 3] | to json --raw
+        # → "[1,2,3]"
+        ```
+      </Accordion>
+
+      <Accordion title="to csv — serialize to CSV">
+        Convert a table or record into comma-separated values text.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--separator` | `-s` | Column separator (default: `,`) |
+        | `--noheaders` | `-n` | Omit the header row |
+
+        ```nu
+        [[foo bar]; [1 2] [3 4]] | to csv
+        # → "foo,bar\n1,2\n3,4\n"
+
+        # Use a custom separator
+        [[a b]; [1 2]] | to csv --separator ';'
+        ```
+      </Accordion>
+
+      <Accordion title="to tsv — serialize to TSV">
+        Convert a table or record into tab-separated values text.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--noheaders` | `-n` | Omit the header row |
+
+        ```nu
+        [[foo bar]; [1 2]] | to tsv
+        # → "foo\tbar\n1\t2\n"
+        ```
+      </Accordion>
+
+      <Accordion title="to toml — serialize to TOML">
+        Convert a Nu record into TOML text.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--serialize` | `-s` | Serialize Nu types that have no TOML equivalent |
+
+        ```nu
+        {foo: 1, bar: 'qwe'} | to toml
+        # → "foo = 1\nbar = \"qwe\"\n"
+        ```
+      </Accordion>
+
+      <Accordion title="to yaml / to yml — serialize to YAML">
+        Convert Nu values into YAML text.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--serialize` | `-s` | Serialize Nu types that have no YAML equivalent |
+
+        ```nu
+        [[foo bar]; ["1" "2"]] | to yaml
+        # → "- foo: '1'\n  bar: '2'\n"
+        ```
+      </Accordion>
+
+      <Accordion title="to xml — serialize to XML">
+        Convert a Nu record (in XML-record format) to XML text. Input must use the `{tag, attrs, content}` structure.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--indent` | `-i` | Indentation level (spaces) |
+        | `--partial-escape` | | Only escape `<`, `>`, and `&` in content |
+
+        ```nu
+        {tag: root attrs: {} content: [{tag: item attrs: {id: "1"} content: ["hello"]}]}
+        | to xml --indent 2
+        ```
+      </Accordion>
+
+      <Accordion title="to nuon — serialize to NUON">
+        Convert Nu values into NUON (Nushell Object Notation) text.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--raw` | `-r` | Compact output with no whitespace |
+        | `--indent` | `-i` | Indentation spaces |
+        | `--tabs` | `-t` | Use tabs for indentation |
+
+        ```nu
+        {a: 1, b: [1 2 3]} | to nuon
+        # → "{a: 1, b: [1, 2, 3]}"
+
+        ls | to nuon --indent 2
+        ```
+      </Accordion>
+
+      <Accordion title="to md — serialize to Markdown">
+        Convert a table or list into Markdown text. Tables become GitHub-flavored Markdown tables.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--pretty` | `-p` | Align columns vertically with padding |
+        | `--per-element` | `-e` | Treat each row as a Markdown syntax element |
+
+        ```nu
+        [[foo bar]; [1 2]] | to md
+        # → "| foo | bar |\n| --- | --- |\n| 1 | 2 |"
+
+        [[foo bar]; [1 2]] | to md --pretty
+        ```
+      </Accordion>
+
+      <Accordion title="to text — serialize to plain text">
+        Convert any Nu value into a plain text string.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--no-newline` | `-n` | Do not append a trailing newline |
+        | `--serialize` | | Serialize Nu types that have no text equivalent |
+
+        ```nu
+        42 | to text           # → "42\n"
+        [1 2 3] | to text      # → "1\n2\n3\n"
+        ```
+      </Accordion>
+
+      <Accordion title="to msgpack — serialize to MessagePack">
+        Convert Nu values into binary MessagePack format.
+
+        **Flags**
+
+        | Flag | Short | Description |
+        |------|-------|-------------|
+        | `--serialize` | `-s` | Serialize Nu types that have no MessagePack equivalent |
+
+        ```nu
+        {a: 1, b: "hello"} | to msgpack | save --raw data.msgpack
+        ```
+      </Accordion>
+
+    </AccordionGroup>
+
+  </Tab>
+</Tabs>
